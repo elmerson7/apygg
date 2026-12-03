@@ -64,6 +64,8 @@ class Webhook extends Model
      */
     protected $casts = [
         'events' => 'array',
+        'secret' => 'encrypted', // en reposo cifrado con APP_KEY (una copia de la BD no basta para firmar)
+        'old_secret' => 'encrypted',
         'timeout' => 'integer',
         'max_retries' => 'integer',
         'success_count' => 'integer',

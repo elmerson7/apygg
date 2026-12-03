@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $user_id
  * @property string $token
+ * @property string $token_hash
  * @property string $platform
  * @property string|null $device_id
  * @property string|null $name
@@ -24,9 +25,27 @@ class UserDevice extends EloquentModel
 
     protected $fillable = ['user_id', 'token', 'platform', 'device_id', 'name', 'last_seen_at'];
 
-    protected $hidden = ['token'];
+    protected $hidden = ['token', 'token_hash'];
 
-    protected $casts = ['last_seen_at' => 'datetime'];
+    protected $casts = ['last_seen_at' => 'datetime', 'token' => 'encrypted'];
+
+    /**
+     * El token va cifrado en reposo (cast `encrypted`), así que no se puede buscar por él: la búsqueda y la
+     * unicidad usan `token_hash` (sha256 del token, que es de alta entropía). Ver docs/notifications.md.
+     */
+    public static function hashToken(string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $device): void {
+            if ($device->isDirty('token') || empty($device->token_hash)) {
+                $device->token_hash = self::hashToken((string) $device->token);
+            }
+        });
+    }
 
     /**
      * @return BelongsTo<User, $this>

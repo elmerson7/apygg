@@ -7,12 +7,14 @@ use App\Exceptions\BusinessLogicException;
 use App\Models\User;
 use App\Models\UserDevice;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Crypt;
 
 class DeviceService implements DeviceServiceInterface
 {
     public function register(User $user, array $data): UserDevice
     {
-        $existing = UserDevice::query()->where('token', $data['token'])->first();
+        $hash = UserDevice::hashToken($data['token']);
+        $existing = UserDevice::query()->where('token_hash', $hash)->first();
 
         // Un dispositivo nuevo para este usuario respeta el máximo; refrescar o mover uno existente, no.
         if (($existing === null || $existing->user_id !== $user->getKey()) && $this->count($user) >= (int) config('notifications.devices.max_per_user', 20)) {
@@ -24,23 +26,24 @@ class DeviceService implements DeviceServiceInterface
             UserDevice::query()
                 ->where('user_id', $user->getKey())
                 ->where('device_id', $data['device_id'])
-                ->where('token', '!=', $data['token'])
+                ->where('token_hash', '!=', $hash)
                 ->delete();
         }
 
-        // Atómico: el UNIQUE(token) decide, así dos registros simultáneos del mismo token no chocan.
+        // Atómico: el UNIQUE(token_hash) decide, así dos registros simultáneos del mismo token no chocan.
         UserDevice::query()->upsert([[
             'user_id' => $user->getKey(),
-            'token' => $data['token'],
+            'token' => Crypt::encryptString($data['token']), // upsert no pasa por los casts
+            'token_hash' => $hash,
             'platform' => $data['platform'],
             'device_id' => $data['device_id'] ?? null,
             'name' => $data['name'] ?? null,
             'last_seen_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
-        ]], ['token'], ['user_id', 'platform', 'device_id', 'name', 'last_seen_at', 'updated_at']);
+        ]], ['token_hash'], ['token', 'user_id', 'platform', 'device_id', 'name', 'last_seen_at', 'updated_at']);
 
-        return UserDevice::query()->where('token', $data['token'])->firstOrFail();
+        return UserDevice::query()->where('token_hash', $hash)->firstOrFail();
     }
 
     public function list(User $user): Collection
@@ -55,7 +58,7 @@ class DeviceService implements DeviceServiceInterface
 
     public function forgetToken(string $token): void
     {
-        UserDevice::query()->where('token', $token)->delete();
+        UserDevice::query()->where('token_hash', UserDevice::hashToken($token))->delete();
     }
 
     public function purgeStale(int $days): int

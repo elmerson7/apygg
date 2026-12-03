@@ -36,6 +36,7 @@ return [
     'migrations' => [
         'database/migrations/2026_01_01_000160_create_webhooks_table.php',
         'database/migrations/2026_01_01_000170_create_webhook_deliveries_table.php',
+        'database/migrations/2026_12_03_000100_encrypt_webhook_secrets.php',
     ],
     'tables' => [],
     'permissions' => [],

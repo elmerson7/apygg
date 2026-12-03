@@ -212,7 +212,7 @@ test('privacy:purge borra solicitudes terminadas antiguas', function () {
 
 test('los datos de otros usuarios no se tocan al borrar una cuenta', function () {
     InboxNotification::query()->getModel();
-    DB::table('user_devices')->insert(['user_id' => $this->otro->id, 'token' => 'tok-ajeno-123456', 'platform' => 'ios', 'created_at' => now(), 'updated_at' => now()]);
+    UserDevice::create(['user_id' => $this->otro->id, 'token' => 'tok-ajeno-123456', 'platform' => 'ios']);
     File::query()->getModel();
 
     bDel()->request($this->user, 'password', null, null);

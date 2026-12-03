@@ -3,6 +3,7 @@
 namespace App\Services\LLM;
 
 use App\Helpers\Actor;
+use App\Helpers\Redactor;
 use App\Models\Logs\LlmAuditLog;
 use App\Services\LogService;
 use Illuminate\Support\Facades\DB;
@@ -61,10 +62,10 @@ class LlmAuditService
                     'completion_tokens' => $response !== null ? $response->completionTokens : 0,
                     'total_tokens' => $response !== null ? $response->totalTokens() : 0,
                     'status' => $status,
-                    'error' => $error,
-                    'prompt' => mb_substr($promptText, 0, self::TEXT_LIMIT),
-                    'response' => $response !== null ? mb_substr($response->content, 0, self::TEXT_LIMIT) : null,
-                    'meta' => $meta,
+                    'error' => $error === null ? null : Redactor::redactString($error),
+                    'prompt' => mb_substr(Redactor::redactString($promptText), 0, self::TEXT_LIMIT),
+                    'response' => $response !== null ? mb_substr(Redactor::redactString($response->content), 0, self::TEXT_LIMIT) : null,
+                    'meta' => $meta === null ? null : Redactor::redact($meta),
                     'actor_id' => Actor::id(),
                     'trace_id' => LogService::getTraceId(),
                 ]);

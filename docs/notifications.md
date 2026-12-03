@@ -44,7 +44,7 @@ integración no se reintenta. `notifications:sweep` (10 min) marca como fallidas
 `PushTransportInterface` sigue el patrón de `docs/integrations.md`: `PUSH_MODE=fake` (por defecto, `FakePushTransport`:
 `app(PushTransportInterface::class)->sent()`) o `real` con `PUSH_DRIVER=fcm` (Firebase HTTP v1 sin SDK: cuenta de servicio en
 `FCM_CREDENTIALS_PATH` y `FCM_PROJECT_ID`) o `log`. Un token que FCM da por inexistente (`PushTokenInvalidError`) borra el dispositivo.
-Un token solo está activo en un usuario: registrarlo lo mueve. La API nunca devuelve el token completo.
+Un token solo está activo en un usuario: registrarlo lo mueve. La API nunca devuelve el token completo. En la BD el token va cifrado (`encrypted`); se busca por `token_hash` (sha256).
 
 ## API (perfil del usuario; sin permiso propio, cada uno toca solo lo suyo; el id ajeno es 404)
 
