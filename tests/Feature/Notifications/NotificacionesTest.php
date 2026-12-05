@@ -20,6 +20,8 @@ use App\Models\UserProfile;
 use App\Notifications\TypedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -381,4 +383,28 @@ test('el transporte push falso es el de por defecto y el real se elige por confi
     app()->forgetScopedInstances();
     config(['integrations.push.mode' => 'otro']);
     expect(fn () => app(PushTransportInterface::class))->toThrow(InvalidArgumentException::class);
+});
+
+test('el token del dispositivo se guarda cifrado y se busca por su hash', function () {
+    $user = User::factory()->create();
+    $device = ntDevice($user, 'tok-secreto-9999');
+
+    $crudo = DB::table('user_devices')->where('id', $device->id)->first();
+
+    expect($crudo->token)->not->toContain('tok-secreto-9999')
+        ->and(Crypt::decryptString($crudo->token))->toBe('tok-secreto-9999')
+        ->and($crudo->token_hash)->toBe(UserDevice::hashToken('tok-secreto-9999'))
+        ->and($device->fresh()->token)->toBe('tok-secreto-9999');
+});
+
+test('registrar dos veces el mismo token deja un solo dispositivo y olvidarlo lo borra', function () {
+    $user = User::factory()->create();
+    ntDevice($user, 'tok-repetido-0001');
+    ntDevice($user, 'tok-repetido-0001');
+
+    expect(UserDevice::query()->count())->toBe(1);
+
+    app(DeviceServiceInterface::class)->forgetToken('tok-repetido-0001');
+
+    expect(UserDevice::query()->count())->toBe(0);
 });

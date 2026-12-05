@@ -17,6 +17,19 @@ impacto en un proyecto existente están en `CHANGELOG.md`.
 
 ## De 1.0.0 a la versión actual (Unreleased)
 
+### Cifrado en reposo de secretos de webhooks y tokens push (revisión de diciembre)
+
+- `webhooks.secret`/`old_secret` y `user_devices.token` se guardan **cifrados con `APP_KEY`** (cast `encrypted`).
+  La migración `2026_12_03_000100_*` y `2026_12_03_000110_*` cifra las filas existentes y añade `user_devices.token_hash` (sha256, único):
+  la búsqueda de dispositivos ya no usa `token`. Reescribe filas: hazla en ventana de mantenimiento y **despliega
+  migración y código juntos**. Si tu código consulta `user_devices.token` o `webhooks.secret` con `where(...)`, cámbialo
+  (`UserDevice::hashToken()`). Rotar `APP_KEY` exige antes re-cifrar estas columnas.
+- `logs_llm` (prompt, respuesta, `meta`, error) pasa por `Redactor` antes de guardarse; las filas ya guardadas no cambian.
+- Las respuestas autenticadas (Bearer o `X-API-Key`) llevan `Cache-Control: no-store, private`.
+- `.env.example` documentaba `JWT_BLACKLIST_GRACE`, que nadie leía: la variable real es `JWT_BLACKLIST_GRACE_PERIOD`
+  (ahora `0`, el comportamiento de siempre). En producción añade `SESSION_ENCRYPT=true` y `SESSION_SECURE_COOKIE=true`
+  (ya están en `.env.production.example`).
+
 ### Seguridad de cuentas y API Keys (revisión de noviembre)
 
 - `PUT /users/{id}` de otro usuario exige, además de `users.update`, que el actor tenga **todos** los permisos del

@@ -11,6 +11,8 @@ use App\Services\WebhookService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
@@ -276,4 +278,27 @@ test('el job no reenvia una entrega ya exitosa', function () {
     (new SendWebhookJob($webhook->id, $delivery->id))->handle();
 
     Http::assertNothingSent();
+});
+
+test('el secret y el secret anterior del webhook se guardan cifrados y se leen en claro por el modelo', function () {
+    $hook = whCrear(whUsuario(), ['secret' => str_repeat('a', 40), 'old_secret' => str_repeat('b', 40)]);
+
+    $crudo = DB::table('webhooks')->where('id', $hook->id)->first();
+
+    expect($crudo->secret)->not->toContain(str_repeat('a', 40))
+        ->and($crudo->old_secret)->not->toContain(str_repeat('b', 40))
+        ->and(Crypt::decryptString($crudo->secret))->toBe(str_repeat('a', 40))
+        ->and($hook->fresh()->secret)->toBe(str_repeat('a', 40))
+        ->and($hook->fresh()->old_secret)->toBe(str_repeat('b', 40));
+});
+
+test('rotar el secret cifra el nuevo y conserva el anterior descifrable', function () {
+    $hook = whCrear(whUsuario(), ['secret' => str_repeat('c', 40)]);
+
+    $hook->rotateSecret();
+
+    $crudo = DB::table('webhooks')->where('id', $hook->id)->first();
+    expect(Crypt::decryptString($crudo->old_secret))->toBe(str_repeat('c', 40))
+        ->and($crudo->secret)->not->toBe($hook->secret)
+        ->and(Crypt::decryptString($crudo->secret))->toBe($hook->secret);
 });

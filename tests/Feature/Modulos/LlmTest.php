@@ -4,6 +4,8 @@ use App\Models\Llm\LlmArea;
 use App\Models\Logs\LlmAuditLog;
 use App\Models\Permission;
 use App\Models\User;
+use App\Services\LLM\LlmAuditService;
+use App\Services\LLM\LlmResponse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -348,4 +350,20 @@ test('las estadísticas suman las llamadas y los tokens del periodo', function (
 test('las estadísticas sin llm.logs responden 403', function () {
     $this->withHeaders(llmCabeceras(llmUsuarioCon('llm.manage')))->getJson('/admin/llm/logs/stats')
         ->assertForbidden();
+});
+
+test('la auditoría de IA no guarda correos ni tokens en el prompt, la respuesta ni el error', function () {
+    $respuesta = new LlmResponse(content: 'Escribe a ana@cliente.com', model: 'm', promptTokens: 1, completionTokens: 1);
+
+    app(LlmAuditService::class)->record(
+        'caso',
+        [['role' => 'user', 'content' => 'Mi correo es juan@empresa.com']],
+        $respuesta,
+        error: 'falló con bob@x.com',
+    );
+
+    $log = LlmAuditLog::query()->latest('id')->firstOrFail();
+    expect($log->prompt)->not->toContain('juan@empresa.com')
+        ->and($log->response)->not->toContain('ana@cliente.com')
+        ->and($log->error)->not->toContain('bob@x.com');
 });

@@ -61,6 +61,13 @@ class SecurityHeadersMiddleware
             $response->headers->set('Content-Security-Policy', $csp);
         }
 
+        // Cache-Control: una respuesta autenticada (token o API key) nunca se guarda en proxies ni cachés
+        // compartidas, salvo que el endpoint la declare `public` a propósito.
+        if (($request->bearerToken() !== null || $request->headers->has('X-API-Key'))
+            && ! $response->headers->hasCacheControlDirective('public')) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
+
         // Referrer-Policy: Controla qué información del referrer se envía
         // strict-origin-when-cross-origin: Envía origen completo solo cuando es del mismo origen
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');

@@ -35,6 +35,7 @@ return [
         'config/notifications.php',
         'database/migrations/2026_01_01_000150_create_notifications_table.php',
         'database/migrations/2026_01_01_000320_create_user_devices_table.php',
+        'database/migrations/2026_12_03_000110_encrypt_user_device_tokens.php',
         'database/migrations/2026_01_01_000330_create_notification_preferences_tables.php',
         'database/migrations/2026_01_01_000340_create_inbox_notifications_table.php',
         'database/migrations/2026_01_01_000350_create_notification_deliveries_table.php',
