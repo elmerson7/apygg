@@ -114,6 +114,8 @@ Los permisos de ambos archivos quedan en `600`, y los dos están en `.gitignore`
 | Ficha de la raíz `/` y título de `/docs/api` ("APYGG API") | ahora salen de `config('app.title')` ← `APP_TITLE` del `.env`; no se edita PHP |
 | Remoto git `origin` (si apunta a APYGG) | se renombra a `upstream`, ver abajo |
 
+**Documentación del negocio:** `make init` crea `docs/proyecto/` (con su README). Requisitos, decisiones, avances e informes de seguridad (`docs/proyecto/seguridad/`) van ahí, nunca mezclados con `docs/*.md`, que es el manual del boilerplate.
+
 **No se toca** la documentación del boilerplate (`README.md`, `AGENTS.md`, `docs/`…),
 para que `git merge upstream/main` no genere conflictos innecesarios. Con `README=1` se
 crea `README.project.md` aparte; si quieres que sea tu README principal, renómbralo tú
