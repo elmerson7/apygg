@@ -17,7 +17,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
  *
  * Uso:
  *   'email' => ['required', 'email', new NotBlacklisted('email')],
- *   'dni' => ['required', 'string', new NotBlacklisted('identity_document')],
+ *   'documento' => ['required', 'string', new NotBlacklisted('identity_document')],
  */
 class NotBlacklisted implements ValidationRule
 {

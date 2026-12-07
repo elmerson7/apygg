@@ -23,11 +23,11 @@ function archivosPhpDe(string $dir): array
     return $out;
 }
 
-test('el literal apygg no aparece en app/ ni en config/', function () {
+test('el literal apygg no aparece en app/, config/ ni database/', function () {
     $excepciones = []; // ruta relativa => motivo (vacía: nada justifica el literal)
     $hallazgos = [];
 
-    foreach ([...archivosPhpDe('app'), ...archivosPhpDe('config')] as $path) {
+    foreach ([...archivosPhpDe('app'), ...archivosPhpDe('config'), ...archivosPhpDe('database')] as $path) {
         $rel = ltrim(substr($path, strlen(base_path())), '/');
 
         if (isset($excepciones[$rel])) {
