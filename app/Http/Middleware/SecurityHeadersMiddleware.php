@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\ApiPath;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -62,8 +63,9 @@ class SecurityHeadersMiddleware
         }
 
         // Cache-Control: una respuesta autenticada (token o API key) nunca se guarda en proxies ni cachés
-        // compartidas, salvo que el endpoint la declare `public` a propósito.
-        if (($request->bearerToken() !== null || $request->headers->has('X-API-Key'))
+        // compartidas, salvo que el endpoint la declare `public` a propósito. Las rutas `/auth/*` (login,
+        // refresh, 2FA, social, OTP) entregan tokens en el cuerpo y no traen cabecera: también van sin caché.
+        if (($request->bearerToken() !== null || $request->headers->has('X-API-Key') || ApiPath::is($request, 'auth/*'))
             && ! $response->headers->hasCacheControlDirective('public')) {
             $response->headers->set('Cache-Control', 'no-store, private');
         }
