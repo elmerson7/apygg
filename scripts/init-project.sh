@@ -270,6 +270,23 @@ MD
         fi
     fi
 
+    # ── Documentación del proyecto (separada de la del boilerplate) ──
+    if [[ -e docs/proyecto/README.md ]]; then
+        echo "ℹ️  docs/proyecto/ ya existe: no se toca."
+    else
+        mkdir -p docs/proyecto
+        cat > docs/proyecto/README.md <<MD
+# Documentación de ${TITLE}
+
+Aquí va **todo lo del negocio**: requisitos, decisiones, avances, informes de seguridad
+(\`docs/proyecto/seguridad/\`), manuales de operación.
+
+\`docs/*.md\` (fuera de esta carpeta) es el manual del boilerplate APYGG: no se edita en el
+proyecto, para que \`git merge upstream/main\` no genere conflictos.
+MD
+        echo "✅ docs/proyecto/ creado (la documentación del negocio va aquí, no en docs/)."
+    fi
+
     # ── Git ──
     if git rev-parse --git-dir >/dev/null 2>&1; then
         origin_url=$(git remote get-url origin 2>/dev/null || true)

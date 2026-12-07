@@ -35,6 +35,7 @@ modelo de Claude**, solo lo consulta.
 - `make doctor` diagnostica el entorno; `make upgrade-check` lista lo que trae `upstream`.
 - Para trabajar en el boilerplate con varios worktrees: `make wt-env NAME=<tarea>`.
 - Recibir mejoras del boilerplate (`upstream`, `make upgrade-check`, merge, conflictos): `docs/upgrading-from-boilerplate.md`.
+- **Docs del negocio**: en un proyecto derivado, `docs/*.md` es el manual del boilerplate (no se edita); lo propio del proyecto (requisitos, avances, informes de pentest) va en `docs/proyecto/`.
 - Guía completa: `docs/new-project.md`. Nombres Docker (`<PROJECT>-<servicio>`) y puertos: `docs/new-project.md#nomenclatura-y-puertos`.
 
 ## Comandos — TODO va por Docker vía Make (NUNCA en el host)
