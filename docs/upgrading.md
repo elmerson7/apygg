@@ -17,6 +17,14 @@ impacto en un proyecto existente están en `CHANGELOG.md`.
 
 ## De 1.0.0 a la versión actual (Unreleased)
 
+### El JWT solo se acepta por la cabecera `Authorization` (revisión de diciembre)
+
+El parser de `php-open-source-saver/jwt-auth` leía el token de la cabecera, de `?token=` y del campo `token` del
+cuerpo. `AuthSecurityServiceProvider` lo reemplaza por uno que solo admite `Authorization: Bearer`. **Acción:** si un
+cliente enviaba el access token por query string o cuerpo, pasarlo a la cabecera (el `refresh_token` de
+`POST /auth/refresh` sigue yendo en el cuerpo). Además, todas las respuestas de `/auth/*` llevan
+`Cache-Control: no-store, private`.
+
 ### Cifrado en reposo de secretos de webhooks y tokens push (revisión de diciembre)
 
 - `webhooks.secret`/`old_secret` y `user_devices.token` se guardan **cifrados con `APP_KEY`** (cast `encrypted`).
