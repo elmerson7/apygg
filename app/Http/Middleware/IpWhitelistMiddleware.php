@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Contracts\SecurityServiceInterface;
 use App\Enums\ErrorCode;
+use App\Helpers\ApiResponse;
 use App\Services\LogService;
 use App\Support\ApiPath;
 use Closure;
@@ -174,14 +175,12 @@ class IpWhitelistMiddleware
     {
         $message = config('security.blocked_message', 'Acceso denegado desde esta dirección IP.');
 
-        return response()->json([
-            'success' => false,
-            'message' => $message,
-            'code' => ErrorCode::IpNotAllowed->value,
-            'error' => [
-                'type' => 'access_denied',
-                'code' => 'IP_NOT_ALLOWED',
-            ],
-        ], 403);
+        return ApiResponse::error(
+            is_string($message) ? $message : 'Acceso denegado desde esta dirección IP.',
+            403,
+            ['reason' => ['code' => 'IP_NOT_ALLOWED']],
+            'access_denied',
+            ErrorCode::IpNotAllowed,
+        );
     }
 }

@@ -31,7 +31,7 @@ final readonly class Money implements JsonSerializable
     }
 
     /**
-     * "12.34" PEN -> 1234. Punto decimal, sin separador de miles, signo opcional. Más decimales de los
+     * "12.34" USD -> 1234. Punto decimal, sin separador de miles, signo opcional. Más decimales de los
      * que admite la moneda es un error (InvalidMoney) salvo que se pase `$rounding`.
      */
     public static function fromDecimalString(string $amount, string $currency, ?Rounding $rounding = null): self
@@ -231,7 +231,7 @@ final readonly class Money implements JsonSerializable
     }
 
     /**
-     * Texto para mostrar según el locale ("es_PE" -> "S/ 12,34"). SOLO presentación: para mostrar se
+     * Texto para mostrar según el locale ("es_ES" -> "12,34 US$"). SOLO presentación: para mostrar se
      * convierte a número de coma flotante (NumberFormatter no admite cadenas), así que no uses esta
      * cadena para calcular. El `(float)` de abajo solo alimenta a `NumberFormatter`: su único uso es
      * `InvoiceService` al pintar el documento; ningún cálculo, comparación ni persistencia lo toca (todo es

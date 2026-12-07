@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\ErrorCode;
+use App\Helpers\ApiResponse;
 use App\Support\ApiPath;
 use Closure;
 use Illuminate\Http\Request;
@@ -186,16 +187,13 @@ class AdaptiveRateLimitingMiddleware
     {
         $message = config('rate-limiting.error_message', 'Demasiadas peticiones. Por favor, intenta de nuevo más tarde.');
 
-        $response = response()->json([
-            'success' => false,
-            'message' => $message,
-            'code' => ErrorCode::RateLimited->value,
-            'error' => [
-                'type' => 'rate_limit_exceeded',
-                'limit' => $maxAttempts,
-                'retry_after' => $seconds,
-            ],
-        ], 429);
+        $response = ApiResponse::error(
+            is_string($message) ? $message : 'Demasiadas peticiones. Por favor, intenta de nuevo más tarde.',
+            429,
+            ['reason' => ['limit' => $maxAttempts, 'retry_after' => $seconds]],
+            'rate_limit_exceeded',
+            ErrorCode::RateLimited,
+        );
 
         // Agregar headers informativos
         $response->headers->set('X-RateLimit-Limit', (string) $maxAttempts);

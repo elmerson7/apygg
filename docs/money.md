@@ -26,19 +26,19 @@ Valor inmutable (`final readonly`), sin estado estático (seguro con Octane).
 ```php
 use App\Support\Money\{Money, Rounding};
 
-$price = Money::fromDecimalString('12.34', 'PEN');   // 1234 minor
+$price = Money::fromDecimalString('12.34', 'USD');   // 1234 minor
 $price->amountMinor;                                 // 1234 (int)
 $price->toDecimalString();                           // "12.34"; JPY: "1500"
 Money::of(1999, 'EUR');                              // desde unidades menores
 
-$total = $price->add(Money::of(66, 'PEN'));         // 13,00 PEN
+$total = $price->add(Money::of(66, 'USD'));         // 13,00 USD
 $total->subtract($price);
 $total->negate(); $total->abs();
 
 // Redondeo SIEMPRE explícito y una sola vez, al final:
 $igv   = $price->percentage('18', Rounding::HalfUp);        // 18 % con mitad hacia fuera de cero
 $disc  = $price->multiply('0.85', Rounding::HalfEven);      // factor como cadena, nunca float
-$exact = Money::fromDecimalString('12.345', 'PEN', Rounding::HalfUp); // sin Rounding, más decimales = InvalidMoney
+$exact = Money::fromDecimalString('12.345', 'USD', Rounding::HalfUp); // sin Rounding, más decimales = InvalidMoney
 
 // Repartir sin perder unidades: la suma de las partes es EXACTAMENTE el total.
 Money::of(100, 'EUR')->allocate([1, 1, 1]);   // 34 + 33 + 33
@@ -47,8 +47,8 @@ Money::of(100, 'EUR')->allocate([70, 30]);    // 70 + 30
 
 $a->compare($b); $a->equals($b); $a->greaterThan($b); $a->isZero(); $a->isNegative();
 
-$price->format('es_PE');   // "S/ 12,34" (intl NumberFormatter, decimales de SU moneda)
-json_encode($price);       // {"amount_minor":1234,"currency":"PEN"}
+$price->format('es_ES');   // "12,34 US$" (intl NumberFormatter, decimales de SU moneda)
+json_encode($price);       // {"amount_minor":1234,"currency":"USD"}
 ```
 
 `Rounding`: `HalfUp` (mitad hacia fuera de cero; la habitual), `HalfEven` (del banquero), `Down` (hacia cero),
@@ -108,7 +108,7 @@ floats JSON (`12.34` sin comillas) se rechazan para no heredar su imprecisión.
 ```php
 'amount'   => ['required', new MoneyAmount],                    // moneda del campo `currency`
 'currency' => ['required', 'string', 'size:3'],
-'refund'   => ['required', MoneyAmount::for('PEN')->allowNegative()],
+'refund'   => ['required', MoneyAmount::for('USD')->allowNegative()],
 'cuota'    => ['required', MoneyAmount::currencyField('moneda')],
 ```
 

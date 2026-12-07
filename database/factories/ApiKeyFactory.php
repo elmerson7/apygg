@@ -28,7 +28,7 @@ class ApiKeyFactory extends Factory
     {
         // Generar key completa con prefijo
         $environment = $this->faker->randomElement(['live', 'test']);
-        $prefix = config('api-keys.prefixes.'.$environment, 'apygg_live_');
+        $prefix = config('api-keys.prefixes.'.$environment, config('app.slug').'_live_');
         $randomKey = Str::random(config('api-keys.key_length', 64));
         $fullKey = $prefix.$randomKey;
 
@@ -59,7 +59,7 @@ class ApiKeyFactory extends Factory
     public function live(): static
     {
         return $this->state(function (array $attributes) {
-            $prefix = config('api-keys.prefixes.live', 'apygg_live_');
+            $prefix = config('api-keys.prefixes.live', config('app.slug').'_live_');
             $randomKey = Str::random(config('api-keys.key_length', 64));
             $fullKey = $prefix.$randomKey;
 
@@ -75,7 +75,7 @@ class ApiKeyFactory extends Factory
     public function test(): static
     {
         return $this->state(function (array $attributes) {
-            $prefix = config('api-keys.prefixes.test', 'apygg_test_');
+            $prefix = config('api-keys.prefixes.test', config('app.slug').'_test_');
             $randomKey = Str::random(config('api-keys.key_length', 64));
             $fullKey = $prefix.$randomKey;
 

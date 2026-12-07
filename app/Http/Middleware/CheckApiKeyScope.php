@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\ErrorCode;
+use App\Helpers\ApiResponse;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Logging\SecurityLogger;
@@ -33,45 +34,39 @@ class CheckApiKeyScope
     {
         // Verificar que la autenticación fue con API Key
         if ($request->attributes->get('authenticated_via') !== 'api-key') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Esta ruta requiere una API Key',
-                'code' => ErrorCode::ApiKeyRequired->value,
-                'error' => [
-                    'type' => 'api_key_missing',
-                    'code' => 'API_KEY_REQUIRED',
-                ],
-            ], 401);
+            return ApiResponse::error(
+                'Esta ruta requiere una API Key',
+                401,
+                ['reason' => ['code' => 'API_KEY_REQUIRED']],
+                'api_key_missing',
+                ErrorCode::ApiKeyRequired,
+            );
         }
 
         // Obtener API Key ID del request
         $apiKeyId = $request->attributes->get('api_key_id');
 
         if (! $apiKeyId) {
-            return response()->json([
-                'success' => false,
-                'message' => 'API Key no encontrada en el request',
-                'code' => ErrorCode::ApiKeyInvalid->value,
-                'error' => [
-                    'type' => 'api_key_missing',
-                    'code' => 'API_KEY_NOT_FOUND',
-                ],
-            ], 401);
+            return ApiResponse::error(
+                'API Key no encontrada en el request',
+                401,
+                ['reason' => ['code' => 'API_KEY_NOT_FOUND']],
+                'api_key_missing',
+                ErrorCode::ApiKeyInvalid,
+            );
         }
 
         // Obtener API Key (una revocada entre medias ya no existe)
         $apiKey = is_int($apiKeyId) || is_string($apiKeyId) ? ApiKey::query()->find($apiKeyId) : null;
 
         if (! $apiKey) {
-            return response()->json([
-                'success' => false,
-                'message' => 'API Key no encontrada',
-                'code' => ErrorCode::ApiKeyInvalid->value,
-                'error' => [
-                    'type' => 'api_key_not_found',
-                    'code' => 'API_KEY_NOT_FOUND',
-                ],
-            ], 401);
+            return ApiResponse::error(
+                'API Key no encontrada',
+                401,
+                ['reason' => ['code' => 'API_KEY_NOT_FOUND']],
+                'api_key_not_found',
+                ErrorCode::ApiKeyInvalid,
+            );
         }
 
         // Sin scopes declarados en la ruta basta con una API Key válida
@@ -102,17 +97,13 @@ class CheckApiKeyScope
                 $request
             );
 
-            return response()->json([
-                'success' => false,
-                'message' => 'La API Key no tiene los scopes necesarios para realizar esta acción',
-                'code' => ErrorCode::InsufficientScope->value,
-                'error' => [
-                    'type' => 'scope_denied',
-                    'code' => 'INSUFFICIENT_SCOPES',
-                    'required_scopes' => $checkedScopes,
-                    'api_key_scopes' => $apiKey->scopes ?? [],
-                ],
-            ], 403);
+            return ApiResponse::error(
+                'La API Key no tiene los scopes necesarios para realizar esta acción',
+                403,
+                ['reason' => ['code' => 'INSUFFICIENT_SCOPES', 'required_scopes' => $checkedScopes, 'api_key_scopes' => $apiKey->scopes ?? []]],
+                'scope_denied',
+                ErrorCode::InsufficientScope,
+            );
         }
 
         return $next($request);

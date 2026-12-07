@@ -10,13 +10,13 @@ use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
- * Importe decimal en cadena ("12.34") con a lo sumo los decimales de SU moneda (PEN 2, JPY 0).
+ * Importe decimal en cadena ("12.34") con a lo sumo los decimales de SU moneda (USD 2, JPY 0).
  * Rechaza floats JSON (12.34 sin comillas), separadores de miles y rangos fuera de 64 bits.
  *
  *   'amount'   => ['required', new MoneyAmount],               // moneda del campo `currency`
  *   'amount'   => ['required', MoneyAmount::currencyField('moneda')],
- *   'amount'   => ['required', MoneyAmount::for('PEN')],       // moneda fija
- *   MoneyAmount::for('PEN')->allowNegative()                   // reembolsos
+ *   'amount'   => ['required', MoneyAmount::for('USD')],       // moneda fija
+ *   MoneyAmount::for('USD')->allowNegative()                   // reembolsos
  */
 class MoneyAmount implements DataAwareRule, ValidationRule
 {

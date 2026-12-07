@@ -382,3 +382,15 @@ test('las migraciones no guardan dinero en float, double ni decimal (docs/money.
 
     expect($offenders)->toBe([], 'El dinero va en `<concepto>_minor` bigint + `currency` char(3) (docs/money.md). Columnas: '.implode(', ', $offenders));
 });
+
+test('los middlewares responden con ApiResponse, no con response()->json a mano', function () {
+    $hallazgos = [];
+
+    foreach (glob(base_path('app/Http/Middleware/*.php')) ?: [] as $path) {
+        if (str_contains((string) file_get_contents($path), 'response()->json(')) {
+            $hallazgos[] = basename($path);
+        }
+    }
+
+    expect($hallazgos)->toBe([], 'Usa ApiResponse::error(...) con un ErrorCode (lleva code, request_id y meta): '.implode(', ', $hallazgos));
+});
