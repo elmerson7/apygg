@@ -161,16 +161,21 @@ IP y proveedor, `INBOUND_WEBHOOK_RATE_LIMIT`). Flujo: verificar -> guardar en `i
 
 **Recibo** (`InboundWebhookReceipt`): `provider`, `delivery_id` (único por proveedor), `tenant_id` nullable, `payload`
 jsonb, `headers` jsonb (solo las permitidas; **nunca** firma, token ni cookies), `status`
-(`received` -> `processed` | `failed`), `attempts`, `processed_at`, `error`. No usa `BelongsToTenant` a propósito:
+(`received` -> `processing` -> `processed` | `failed`), `attempts`, `claim_token`/`claimed_at` (reclamo exclusivo), `processed_at`, `error`. No usa `BelongsToTenant` a propósito:
 se crea en una ruta pública antes de saber el tenant; el job restaura el tenant del recibo (`docs/multi-tenancy.md`).
 
-**Job**: reclama el intento con un UPDATE atómico (un recibo `processed` no se repite), corre en el tenant del recibo
-y llama al handler. Si el handler lanza, el recibo queda `failed` (con clase y mensaje truncados en `error`) y la cola
+**Job**: reclama el recibo con un UPDATE condicional atómico (`received`/`failed` -> `processing`, con `claim_token`
+propio y `claimed_at`; también puede retomar un `processing` cuyo arrendamiento caducó, `lease_seconds` 180,
+`INBOUND_WEBHOOK_LEASE_SECONDS`; nunca menor que `queue.job_timeout` + 30 s). Solo un worker gana: quien ve un reclamo vigente
+o un recibo `processed` sale sin ejecutar el handler; si el reclamo ajeno sigue vigente, el job se **libera** (`release`) hasta que caduque el arrendamiento, así un worker muerto por timeout se recupera en minutos y no solo con el barrido. `markProcessed()`/`markFailed()` cierran **solo si el reclamo sigue
+siendo el propio** (devuelven `false` si no): un worker lento nunca pisa el `processed` de otro. El job corre en el tenant
+del recibo y llama al handler. Si el handler lanza, el recibo queda `failed` (con clase y mensaje truncados en `error`) y la cola
 reintenta con backoff (`tries` 5; 30 s, 2 min, 10 min, 30 min); al funcionar pasa a `processed` y limpia `error`. Una
-`PermanentIntegrationError` deja `failed` sin reintentar. **El handler debe ser idempotente.**
+`PermanentIntegrationError` deja `failed` sin reintentar. **El handler debe ser idempotente**: solo se ejecuta dos
+veces si un worker tarda más que el arrendamiento.
 
 **Mantenimiento**: `php artisan webhooks:inbound-sweep` (programado cada 10 min) reencola recibos `received` atascados
-(p. ej. Redis caído al recibirlos: el webhook no se pierde), **reencola también los `failed`** tras agotar los reintentos del job
+(p. ej. Redis caído al recibirlos: el webhook no se pierde) y `processing` con el arrendamiento caducado (worker caído; un reclamo vigente no se reencola; si ya agotó `max_attempts` pasa a `failed` con un error en el log en vez de reencolarse sin fin), **reencola también los `failed`** tras agotar los reintentos del job
 (backoff largo y creciente: `sweep_failed.after_minutes` 60 x 2^k hasta `max_minutes` 1440, hasta `max_attempts` 20 intentos en total;
 el último deja un error en el log; los `PermanentIntegrationError` no se reintentan) y borra los antiguos (`INBOUND_WEBHOOK_RETENTION_DAYS`, 30,
 porque el payload puede llevar datos personales).

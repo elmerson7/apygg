@@ -98,10 +98,37 @@ class InboundWebhookService implements InboundWebhookServiceInterface
     public function sweep(int $stuckMinutes = 10): array
     {
         $redispatched = 0;
+        $lease = InboundWebhookReceipt::leaseSeconds();
+        $maxAttempts = (int) config('integrations.inbound_webhooks.sweep_failed.max_attempts', 20);
 
+        // `processing` caducado (worker caído o colgado) que ya agotó `max_attempts`: pasa a `failed` (revisión
+        // manual) en vez de reencolarse sin fin. Condicionado al estado: un worker que acabó entretanto gana.
         InboundWebhookReceipt::query()
-            ->where('status', InboundWebhookReceipt::STATUS_RECEIVED)
-            ->where('created_at', '<', now()->subMinutes($stuckMinutes))
+            ->where('status', InboundWebhookReceipt::STATUS_PROCESSING)
+            ->where('claimed_at', '<', now()->subSeconds($lease))
+            ->where('attempts', '>=', $maxAttempts)
+            ->orderBy('id')
+            ->limit(500)
+            ->get()
+            ->each(function (InboundWebhookReceipt $receipt) use ($lease) {
+                $failed = InboundWebhookReceipt::query()
+                    ->whereKey($receipt->id)
+                    ->where('status', InboundWebhookReceipt::STATUS_PROCESSING)
+                    ->where('claimed_at', '<', now()->subSeconds($lease))
+                    ->update(['status' => InboundWebhookReceipt::STATUS_FAILED, 'error' => 'LeaseExpired: el handler no terminó tras agotar los intentos', 'claim_token' => null, 'claimed_at' => null, 'updated_at' => now()]);
+
+                if ($failed > 0) {
+                    Log::error('Webhook entrante: recibo colgado tras agotar los intentos; queda failed para revisión manual', ['provider' => $receipt->provider, 'receipt_id' => $receipt->id, 'attempts' => $receipt->attempts]);
+                }
+            });
+
+        // `received` atascados y `processing` con el arrendamiento caducado (worker caído). Un reclamo vigente
+        // NO se reencola; y aunque un job duplicado llegue a la cola, el reclamo exclusivo lo descarta.
+        InboundWebhookReceipt::query()
+            ->where(function ($q) use ($stuckMinutes, $lease) {
+                $q->where(fn ($q) => $q->where('status', InboundWebhookReceipt::STATUS_RECEIVED)->where('created_at', '<', now()->subMinutes($stuckMinutes)))
+                    ->orWhere(fn ($q) => $q->where('status', InboundWebhookReceipt::STATUS_PROCESSING)->where('claimed_at', '<', now()->subSeconds($lease)));
+            })
             ->orderBy('id')
             ->limit(500)
             ->get()
