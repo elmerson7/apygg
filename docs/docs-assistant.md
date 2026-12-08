@@ -65,6 +65,15 @@ separar audiencias:
 
 Cada consulta se hace dentro de un scope.
 
+## Permiso y límite de `/docs/ask`
+
+Cada pregunta gasta cuota de IA, así que `POST /docs/ask` exige el permiso `docs.ask`
+(`permission:docs.ask,api`; 403 sin él, 401 sin token) y está limitado **por usuario**
+(limiter `docs-ask`, 429 al superarlo). Los roles base `manager`, `tenant-owner` y
+`tenant-admin` lo traen; `admin` pasa por `Gate::after`. El límite se configura con
+`DOCS_ASK_RATE_LIMIT_PER_MINUTE` (por defecto 10, `config/docs-assistant.php` → `ask`).
+Las rutas de lectura (`/docs`, `/docs/search`, `/docs/conversations`) solo piden login.
+
 ## Uso
 
 ```http

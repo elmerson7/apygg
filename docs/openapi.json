@@ -2804,6 +2804,9 @@
                     "401": {
                         "$ref": "#/components/responses/Unauthenticated"
                     },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
                     "422": {
                         "$ref": "#/components/responses/ValidationFailed"
                     },
@@ -4375,9 +4378,6 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/RateLimited"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/Error500"
                     }
                 },
                 "security": [
@@ -4599,9 +4599,6 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/RateLimited"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/Error500"
                     }
                 },
                 "security": [
@@ -4662,9 +4659,6 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/RateLimited"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/Error500"
                     }
                 },
                 "security": [
@@ -26216,8 +26210,8 @@
                     }
                 }
             },
-            "Error500": {
-                "description": "Error HTTP 500.",
+            "Forbidden": {
+                "description": "Sin permiso, rol o policy para la acción (`code`: `forbidden`, `insufficient_scope`, `feature_disabled`...).",
                 "content": {
                     "application/json": {
                         "schema": {
@@ -26226,8 +26220,8 @@
                     }
                 }
             },
-            "Forbidden": {
-                "description": "Sin permiso, rol o policy para la acción (`code`: `forbidden`, `insufficient_scope`, `feature_disabled`...).",
+            "Error500": {
+                "description": "Error HTTP 500.",
                 "content": {
                     "application/json": {
                         "schema": {

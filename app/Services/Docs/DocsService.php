@@ -5,6 +5,7 @@ namespace App\Services\Docs;
 use App\Contracts\DocsServiceInterface;
 use App\Models\Docs\DocChunk;
 use App\Models\Docs\DocConversation;
+use App\Models\User;
 use App\Services\LLM\LlmGateway;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,19 @@ use Illuminate\Support\Facades\DB;
  */
 class DocsService implements DocsServiceInterface
 {
+    public function conversationFor(User $user, string $scope = 'general', ?int $conversationId = null): DocConversation
+    {
+        if ($conversationId !== null) {
+            return DocConversation::where('user_id', $user->id)->findOrFail($conversationId);
+        }
+
+        return DocConversation::create([
+            'user_id' => $user->id,
+            'scope' => $scope,
+            'messages' => [],
+        ]);
+    }
+
     /**
      * Buscar fragmentos relevantes.
      *

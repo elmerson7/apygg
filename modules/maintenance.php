@@ -18,6 +18,7 @@ return [
         'config/maintenance.php',
         'tests/Feature/Maintenance',
         'docs/maintenance-mode.md',
+        'routes/api/maintenance.php',
     ],
     'migrations' => [],
     'tables' => [],

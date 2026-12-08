@@ -17,6 +17,8 @@ use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Cache\RateLimiting\Limit; // module:docs-assistant
+use Illuminate\Http\Request; // module:docs-assistant
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
@@ -24,6 +26,7 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter; // module:docs-assistant
 use Illuminate\Support\ServiceProvider;
 use Laravel\Telescope\Telescope;
 use Monolog\Logger;
@@ -81,6 +84,11 @@ class AppServiceProvider extends ServiceProvider
         if (config('permission.teams')) {
             app(PermissionRegistrar::class)->setPermissionsTeamId(PermissionTeamsSchema::PLATFORM_TEAM);
         }
+
+        // Asistente de documentación: preguntas por minuto y usuario (config/docs-assistant.php) // module:docs-assistant:start
+        RateLimiter::for('docs-ask', fn (Request $request) => Limit::perMinute(
+            max(1, (int) config('docs-assistant.ask.rate_limit_per_minute', 10))
+        )->by('docs-ask|'.($request->user('api')?->getAuthIdentifier() ?? $request->ip()))); // module:docs-assistant:end
 
         // Registrar listeners para eventos de autenticación
         Event::listen(Login::class, [LogAuthenticationEvents::class, 'handleLogin']);

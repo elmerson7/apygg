@@ -235,7 +235,6 @@ return [
         'resources/views/welcome.blade.php',
         'routes/api.php',
         'routes/api/auth.php',
-        'routes/api/maintenance.php',
         'routes/api/user.php',
         'routes/console.php',
         'routes/web.php',

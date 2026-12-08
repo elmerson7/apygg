@@ -70,6 +70,9 @@ class PermissionSeeder extends Seeder
             ['name' => 'llm.manage', 'display_name' => 'Gestionar IA', 'description' => 'Permite configurar las áreas y modelos de IA'], // module:llm
             ['name' => 'llm.logs', 'display_name' => 'Ver Auditoría de IA', 'description' => 'Permite consultar el consumo y la auditoría de las llamadas a IA'], // module:llm
 
+            // Asistente de documentación (docs/docs-assistant.md): cada pregunta consume cuota de IA
+            ['name' => 'docs.ask', 'display_name' => 'Preguntar al Asistente de Documentación', 'description' => 'Permite hacer preguntas al asistente de documentación (consume cuota de IA)'], // module:docs-assistant
+
             // Multiempresa (docs/multi-tenancy.md)
             ['name' => 'tenants.access-any', 'display_name' => 'Acceder a Cualquier Tenant', 'description' => 'Permite entrar en cualquier tenant activo sin ser miembro (soporte de plataforma)'],
 
