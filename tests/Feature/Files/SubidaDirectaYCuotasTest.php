@@ -9,6 +9,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\ActsWithHeaders;
 use Tests\Support\AssertsTenantIsolation;
@@ -105,12 +106,90 @@ test('la subida presignada feliz crea la intención, verifica el objeto y crea e
         ->assertJsonPath('data.size', 10);
 
     $file = TenantQuery::withoutTenant(fn () => File::findOrFail($done->json('data.id')), 'test');
-    expect($file->path)->toBe($path)->and($file->is_public)->toBeFalse()->and($file->tenant_id)->toBe($this->a->id);
+    expect($file->path)->not->toBe($path)->and($file->path)->toStartWith("testing/tenants/{$this->a->id}/")->and($file->is_public)->toBeFalse()->and($file->tenant_id)->toBe($this->a->id);
 
     // Completar de nuevo es idempotente: mismo archivo, sin duplicar.
     $this->isoCall($this->hA, 'POST', '/files/uploads/'.$res->json('data.id').'/complete')
         ->assertOk()->assertJsonPath('data.id', $done->json('data.id'));
     expect(TenantQuery::withoutTenant(fn () => File::count(), 'test'))->toBe(1);
+});
+
+test('al completar, el archivo servido vive en una clave distinta y la URL de subida ya no lo toca', function () {
+    $res = sdIntencion($this, $this->hA)->assertCreated();
+    $subida = sdSubir($res, 'hola mundo');
+
+    $done = $this->isoCall($this->hA, 'POST', '/files/uploads/'.$res->json('data.id').'/complete')->assertOk();
+    $file = TenantQuery::withoutTenant(fn () => File::findOrFail($done->json('data.id')), 'test');
+
+    expect($file->path)->not->toBe($subida)->and($file->filename)->toBe(basename($file->path));
+    expect(Storage::disk('local')->exists($subida))->toBeFalse()
+        ->and(Storage::disk('local')->get($file->path))->toBe('hola mundo');
+
+    // El cliente reutiliza la URL presignada (aún vigente) para subir otro contenido: no afecta al archivo.
+    Storage::disk('local')->put($subida, 'contenido distinto y mucho mas grande que el declarado');
+    expect(Storage::disk('local')->get($file->path))->toBe('hola mundo');
+});
+
+test('tras abortar, la limpieza borra el objeto que una URL presignada aún vigente haya recreado', function () {
+    $res = sdIntencion($this, $this->hA)->assertCreated();
+    $path = sdSubir($res, 'hola mundo');
+    $this->isoCall($this->hA, 'DELETE', '/files/uploads/'.$res->json('data.id'))->assertSuccessful();
+    expect(Storage::disk('local')->exists($path))->toBeFalse();
+
+    Storage::disk('local')->put($path, 'huerfano'); // PUT tardío con la URL vieja
+    $this->travel(40)->minutes();
+    Artisan::call('files:purge-intents');
+
+    expect(Storage::disk('local')->exists($path))->toBeFalse();
+});
+
+test('si falla el cierre de la transacción al completar, el original se conserva y no queda copia huérfana', function () {
+    $res = sdIntencion($this, $this->hA)->assertCreated();
+    $subida = sdSubir($res, 'hola mundo');
+
+    $fallar = true;
+    FileUploadIntent::updating(function () use (&$fallar) {
+        if ($fallar) {
+            throw new RuntimeException('fallo simulado al cerrar la intención');
+        }
+    });
+
+    $this->isoCall($this->hA, 'POST', '/files/uploads/'.$res->json('data.id').'/complete')->assertStatus(500);
+
+    expect(Storage::disk('local')->allFiles())->toBe([$subida])
+        ->and(TenantQuery::withoutTenant(fn () => File::count(), 'test'))->toBe(0);
+
+    // El reintento funciona: el original no se había borrado.
+    $fallar = false;
+    $this->isoCall($this->hA, 'POST', '/files/uploads/'.$res->json('data.id').'/complete')->assertOk();
+    expect(Storage::disk('local')->exists($subida))->toBeFalse();
+});
+
+test('la limpieza no borra el archivo de una intención completada con la clave definitiva', function () {
+    $res = sdIntencion($this, $this->hA)->assertCreated();
+    $subida = sdSubir($res, 'hola mundo');
+    $done = $this->isoCall($this->hA, 'POST', '/files/uploads/'.$res->json('data.id').'/complete')->assertOk();
+    $file = TenantQuery::withoutTenant(fn () => File::findOrFail($done->json('data.id')), 'test');
+
+    Storage::disk('local')->put($subida, 'tardio');
+    $this->travel(40)->minutes();
+    Artisan::call('files:purge-intents');
+
+    expect(Storage::disk('local')->exists($subida))->toBeFalse()
+        ->and(Storage::disk('local')->exists($file->path))->toBeTrue();
+});
+
+test('el uso de almacenamiento se calcula con una sola consulta (sin ventana entre archivos y reservas)', function () {
+    $consultas = 0;
+    DB::listen(function ($q) use (&$consultas) {
+        if (str_contains($q->sql, 'sum(') || str_contains(strtolower($q->sql), 'sum(')) {
+            $consultas++;
+        }
+    });
+
+    $this->ctx->run($this->a, fn () => app(FileServiceInterface::class)->usedStorageBytes());
+
+    expect($consultas)->toBe(1);
 });
 
 test('completar sin haber subido el objeto responde upload_object_missing y se puede reintentar', function () {
@@ -285,6 +364,32 @@ test('sin planes activos no se limita nada', function () {
 
     sdIntencion($this, $this->hA, ['size' => 1048576])->assertCreated();
     $this->isoCall($this->hA, 'GET', '/files/usage')->assertOk()->assertJsonPath('data.limit_bytes', null);
+});
+
+test('una imagen que al recodificarse pesa más que la reservada se rechaza por cuota y no deja archivo', function () {
+    config(['files.image_reencode.enabled' => true, 'files.image_reencode.quality' => 100]);
+
+    $imagen = imagecreatetruecolor(64, 64);
+    for ($x = 0; $x < 64; $x++) {
+        for ($y = 0; $y < 64; $y++) {
+            imagesetpixel($imagen, $x, $y, imagecolorallocate($imagen, ($x * 4) % 256, ($y * 4) % 256, ($x * $y) % 256));
+        }
+    }
+    ob_start();
+    imagejpeg($imagen, null, 5); // original muy comprimido: al recodificar a calidad 100 pesa bastante más
+    $original = (string) ob_get_clean();
+    $bytes = strlen($original);
+
+    $this->limits->setOverride($this->a->id, 'max_storage_mb', 1);
+    $this->ctx->run($this->a, fn () => File::factory()->create(['user_id' => $this->userA->id, 'size' => 1048576 - $bytes]));
+
+    $ruta = tempnam(sys_get_temp_dir(), 'apygg');
+    file_put_contents($ruta, $original);
+    $this->isoCall($this->hA, 'POST', '/files', ['file' => new UploadedFile($ruta, 'foto.jpg', null, null, true)])
+        ->assertStatus(403)->assertJsonPath('code', 'storage_quota_exceeded');
+
+    expect(Storage::disk('local')->allFiles())->toBe([])
+        ->and(TenantQuery::withoutTenant(fn () => File::count(), 'test'))->toBe(1);
 });
 
 test('la cuota es por tenant: llenar la de A no afecta a B', function () {

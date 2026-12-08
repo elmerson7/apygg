@@ -229,47 +229,68 @@ class DirectUploadService implements DirectUploadServiceInterface
     {
         $failure = null;
 
-        $file = DB::transaction(function () use ($intent, &$failure): ?File {
-            // La fila de la intención se bloquea: dos "complete" simultáneos no crean dos archivos.
-            $row = FileUploadIntent::query()->whereKey($intent->id)->lockForUpdate()->firstOrFail();
+        // Clave de subida a borrar SOLO tras confirmar la transacción; copia sellada a deshacer si hay rollback.
+        $staleUploadKey = null;
+        $sealedPath = null;
 
-            if ($row->status === FileUploadIntent::STATUS_COMPLETED) {
-                return File::query()->findOrFail($row->file_id);
-            }
+        try {
+            $file = DB::transaction(function () use ($intent, &$failure, &$staleUploadKey, &$sealedPath): ?File {
+                // La fila de la intención se bloquea: dos "complete" simultáneos no crean dos archivos.
+                $row = FileUploadIntent::query()->whereKey($intent->id)->lockForUpdate()->firstOrFail();
 
-            if ($row->status === FileUploadIntent::STATUS_ABORTED) {
-                throw DirectUploadException::aborted();
-            }
-
-            if ($row->isExpired()) {
-                throw DirectUploadException::expired();
-            }
-
-            try {
-                $this->assembleParts($row);
-                $this->verifyObject($row);
-            } catch (DirectUploadException $e) {
-                if (in_array($e->errorCode(), ['upload_object_missing', 'upload_parts_missing', 'upload_storage_error'], true)) {
-                    throw $e;
+                if ($row->status === FileUploadIntent::STATUS_COMPLETED) {
+                    return File::query()->findOrFail($row->file_id);
                 }
 
-                // Contenido que no es lo declarado: se descarta (el estado se confirma antes de avisar).
-                $this->discardObject($row, strict: true);
-                $row->update(['status' => FileUploadIntent::STATUS_ABORTED]);
-                $failure = $e;
+                if ($row->status === FileUploadIntent::STATUS_ABORTED) {
+                    throw DirectUploadException::aborted();
+                }
 
-                return null;
+                if ($row->isExpired()) {
+                    throw DirectUploadException::expired();
+                }
+
+                try {
+                    $this->assembleParts($row);
+                    $sealedPath = $this->sealObject($row);
+                } catch (DirectUploadException $e) {
+                    if (in_array($e->errorCode(), ['upload_object_missing', 'upload_parts_missing', 'upload_storage_error'], true)) {
+                        throw $e;
+                    }
+
+                    // Contenido que no es lo declarado: se descarta (el estado se confirma antes de avisar).
+                    $this->discardObject($row, strict: true);
+                    $row->update(['status' => FileUploadIntent::STATUS_ABORTED]);
+                    $failure = $e;
+
+                    return null;
+                }
+
+                $file = $this->createFile($row, $sealedPath ?? $row->path);
+
+                $row->update([
+                    'status' => FileUploadIntent::STATUS_COMPLETED,
+                    'completed_at' => now(),
+                    'file_id' => $file->id,
+                ]);
+
+                // La clave de subida se borra después del commit: si algo falla antes, el original sigue ahí y se reintenta.
+                $staleUploadKey = $sealedPath !== null ? [$row->disk, $row->path] : null;
+
+                return $file;
+            });
+        } catch (\Throwable $e) {
+            // Rollback: la copia sellada no la referencia nadie.
+            if ($sealedPath !== null) {
+                $this->deleteQuietly($intent->disk, $sealedPath);
             }
 
-            $file = $this->createFile($row);
-            $row->update([
-                'status' => FileUploadIntent::STATUS_COMPLETED,
-                'completed_at' => now(),
-                'file_id' => $file->id,
-            ]);
+            throw $e;
+        }
 
-            return $file;
-        });
+        if ($staleUploadKey !== null) {
+            $this->deleteQuietly(...$staleUploadKey);
+        }
 
         if ($failure !== null) {
             throw $failure;
@@ -299,6 +320,8 @@ class DirectUploadService implements DirectUploadServiceInterface
                     }
                 });
 
+            $this->sweepExpiredUploadKeys();
+
             $retention = max(1, (int) config('files.direct_upload.retention_days', 7));
 
             return $deleted + FileUploadIntent::query()
@@ -306,6 +329,30 @@ class DirectUploadService implements DirectUploadServiceInterface
                 ->where('updated_at', '<', now()->subDays($retention))
                 ->forceDelete();
         }, 'files: purgar intenciones de subida caducadas');
+    }
+
+    /**
+     * La URL presignada de `PUT` vive hasta `expires_at` aunque la intención ya esté abortada o completada:
+     * un `PUT` tardío recrearía un objeto huérfano en la clave de subida. Pasada la caducidad se borra esa
+     * clave (ventana de 1 día tras caducar; el borrado es idempotente). Nunca la de un archivo vivo.
+     */
+    private function sweepExpiredUploadKeys(): void
+    {
+        FileUploadIntent::query()
+            ->whereIn('status', [FileUploadIntent::STATUS_COMPLETED, FileUploadIntent::STATUS_ABORTED])
+            ->where('expires_at', '<=', now())
+            ->where('expires_at', '>', now()->subDay())
+            ->doesntHave('multipart')
+            ->chunkById(200, function ($intents): void {
+                foreach ($intents as $intent) {
+                    $inUse = $intent->file_id !== null
+                        && File::withTrashed()->whereKey($intent->file_id)->where('path', $intent->path)->where('disk', $intent->disk)->exists();
+
+                    if (! $inUse) {
+                        $this->deleteQuietly($intent->disk, $intent->path);
+                    }
+                }
+            });
     }
 
     /**
@@ -365,20 +412,21 @@ class DirectUploadService implements DirectUploadServiceInterface
      *
      * @throws DirectUploadException
      */
-    private function verifyObject(FileUploadIntent $intent): void
+    private function verifyObject(FileUploadIntent $intent, ?string $path = null): void
     {
+        $path ??= $intent->path;
         $disk = Storage::disk($intent->disk);
 
-        if (! $disk->exists($intent->path)) {
+        if (! $disk->exists($path)) {
             throw DirectUploadException::objectMissing();
         }
 
-        $actual = (int) $disk->size($intent->path);
+        $actual = (int) $disk->size($path);
         if ($actual !== $intent->size) {
             throw DirectUploadException::sizeMismatch($intent->size, $actual);
         }
 
-        $stream = $disk->readStream($intent->path);
+        $stream = $disk->readStream($path);
         if (! is_resource($stream)) {
             throw DirectUploadException::objectMissing();
         }
@@ -418,14 +466,79 @@ class DirectUploadService implements DirectUploadServiceInterface
         }
     }
 
-    private function createFile(FileUploadIntent $intent): File
+    /**
+     * Copia el objeto subido a una clave definitiva que el cliente nunca conoció y la verifica ahí.
+     * La URL presignada de `PUT` sigue válida hasta su caducidad: si el archivo servido viviera en esa
+     * clave, el cliente podría reescribirlo (otro contenido, hasta 5 GB) esquivando cuota, verificación
+     * y antivirus. Las subidas por partes no lo necesitan: al unirse, el `upload_id` queda consumido.
+     *
+     * @return string|null clave definitiva (null = se conserva la de subida)
+     *
+     * @throws DirectUploadException
+     */
+    private function sealObject(FileUploadIntent $intent): ?string
+    {
+        if ($intent->multipart !== null) {
+            $this->verifyObject($intent);
+
+            return null;
+        }
+
+        $disk = Storage::disk($intent->disk);
+
+        if (! $disk->exists($intent->path)) {
+            throw DirectUploadException::objectMissing();
+        }
+
+        // Comprobación barata antes de copiar (hasta 5 GB): el contenido se verifica una sola vez, en la copia.
+        $actual = (int) $disk->size($intent->path);
+        if ($actual !== $intent->size) {
+            throw DirectUploadException::sizeMismatch($intent->size, $actual);
+        }
+
+        $sealed = dirname($intent->path).'/'.strtolower((string) Str::ulid()).($intent->extension !== '' ? ".{$intent->extension}" : '');
+
+        try {
+            if (! $disk->copy($intent->path, $sealed)) {
+                throw DirectUploadException::storageError();
+            }
+        } catch (DirectUploadException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            LogService::error('No se pudo copiar el objeto subido a su clave definitiva', ['path' => $intent->path, 'error' => $e->getMessage()], 'files');
+
+            throw DirectUploadException::storageError();
+        }
+
+        // Se verifica la COPIA (lo que se va a servir), no lo que el cliente pudo tocar entre medias.
+        try {
+            $this->verifyObject($intent, $sealed);
+        } catch (\Throwable $e) {
+            $this->deleteQuietly($intent->disk, $sealed);
+
+            throw $e;
+        }
+
+        return $sealed;
+    }
+
+    private function deleteQuietly(string $disk, string $path): void
+    {
+        try {
+            Storage::disk($disk)->delete($path);
+        } catch (\Throwable $e) {
+            LogService::warning('No se pudo borrar un objeto de subida', ['path' => $path, 'error' => $e->getMessage()], 'files');
+        }
+    }
+
+    private function createFile(FileUploadIntent $intent, string $path): File
     {
         $disk = Storage::disk($intent->disk);
 
         try {
-            $disk->setVisibility($intent->path, $intent->is_public ? 'public' : 'private');
+            $disk->setVisibility($path, $intent->is_public ? 'public' : 'private');
         } catch (\Throwable $e) {
-            LogService::warning('No se pudo fijar la visibilidad del objeto subido', ['path' => $intent->path, 'error' => $e->getMessage()], 'files');
+            LogService::warning('No se pudo fijar la visibilidad del objeto subido', ['path' => $path, 'error' => $e->getMessage()], 'files');
         }
 
         $retentionDays = config("files.retention_policies.{$intent->category}");
@@ -433,9 +546,9 @@ class DirectUploadService implements DirectUploadServiceInterface
         return File::query()->create([
             'user_id' => $intent->user_id,
             'name' => $intent->name,
-            'filename' => $intent->filename,
-            'path' => $intent->path,
-            'url' => $intent->is_public ? $this->files->getUrl($intent->path, $intent->disk) : null,
+            'filename' => basename($path),
+            'path' => $path,
+            'url' => $intent->is_public ? $this->files->getUrl($path, $intent->disk) : null,
             'disk' => $intent->disk,
             'mime_type' => $intent->mime_type,
             'extension' => $intent->extension,

@@ -1,6 +1,8 @@
 <?php
 
+use App\Contracts\FileServiceInterface;
 use App\Contracts\SettingsRegistryInterface;
+use App\Exceptions\BusinessLogicException;
 use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
@@ -292,4 +294,26 @@ test('hacer publico un archivo con compartir apagado responde 403 y no cambia su
         ->assertForbidden()->assertJsonPath('code', 'public_sharing_disabled');
 
     expect($archivo->fresh()->is_public)->toBeFalse();
+});
+
+test('un error de dominio al actualizar un archivo llega como 4xx y no como 500', function () {
+    $user = archivosUsuario('admin');
+    $file = File::factory()->create(['user_id' => $user->id]);
+
+    $this->mock(FileServiceInterface::class)
+        ->shouldReceive('updateWithVisibility')->once()->andThrow(BusinessLogicException::ruleViolation('Regla de negocio'));
+
+    $this->putJson("/files/{$file->id}", ['description' => 'x'], archivosCabecera($user))
+        ->assertStatus(422)->assertJsonPath('detail', 'Regla de negocio');
+});
+
+test('un error de dominio al eliminar un archivo llega como 4xx y no como 500', function () {
+    $user = archivosUsuario('admin');
+    $file = File::factory()->create(['user_id' => $user->id]);
+
+    $this->mock(FileServiceInterface::class)
+        ->shouldReceive('delete')->once()->andThrow(BusinessLogicException::ruleViolation('Regla de negocio'));
+
+    $this->deleteJson("/files/{$file->id}", [], archivosCabecera($user))
+        ->assertStatus(422)->assertJsonPath('detail', 'Regla de negocio');
 });

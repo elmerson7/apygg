@@ -48,9 +48,14 @@ Para archivos grandes: el cliente sube directo al bucket y la API no toca los by
    p. ej. HTML declarado como PNG) y **checksum** si se declaró (`upload_checksum_mismatch`). Cualquier discrepancia borra el objeto y
    descarta la intención (`upload_intent_aborted` después). Si todo cuadra crea el `File` y lo devuelve (200). Completar de nuevo
    es idempotente y devuelve el mismo `File`. Solo quien creó la intención (o `files.manage`) la completa.
+   **Clave definitiva**: la URL presignada de `PUT` sigue válida hasta caducar, así que al completar el objeto se **copia a otra
+   clave** (que el cliente nunca conoció), se verifica la COPIA y se borra la clave de subida. El `File.path` es la clave nueva: reusar
+   la URL vieja ya no puede reescribir el archivo servido ni esquivar cuota, verificación o antivirus. (Las subidas por partes no la
+   necesitan: al unirse, el `upload_id` queda consumido.)
 
 La intención (`file_upload_intents`, `FileUploadIntent`, por tenant) vive `FILE_DIRECT_UPLOAD_MINUTES` (30). Caducada, ya no se completa y
-deja de reservar cuota. `files:purge-intents` (cada hora) borra el objeto huérfano de las caducadas y las filas cerradas con más de
+deja de reservar cuota. `files:purge-intents` (cada hora) borra el objeto huérfano de las caducadas, borra la clave de subida de las
+abortadas/completadas recién caducadas (un `PUT` tardío con la URL aún vigente la habría recreado) y las filas cerradas con más de
 `FILE_DIRECT_UPLOAD_RETENTION_DAYS` (7) días. En S3/MinIO la URL es una PUT prefirmada del proveedor; un disco local con `serve` firma
 una ruta propia de Laravel.
 
@@ -92,7 +97,9 @@ Con `PLAN_LIMITS_ENABLED=true` y multiempresa (`docs/settings-and-flags.md` §3)
 suma el uso y solo entonces crea. Dos subidas simultáneas se serializan y no pueden pasarse (prueba con procesos reales en
 `tests/Concurrency/CuotaDeArchivosConcurrenteTest.php`). En la subida normal el bloqueo incluye la escritura a disco (es la que cuenta
 el tamaño real); la presignada solo bloquea el instante de reservar, y al completar los mismos bytes pasan de reserva a archivo sin
-cambiar el total. `GET /files/usage` devuelve `used_bytes`, `limit_bytes`, `remaining_bytes` y `max_file_bytes` del tenant.
+cambiar el total. `usedStorageBytes()` suma archivos y reservas en **una sola consulta** (un solo snapshot): con dos `SUM` separados un
+`complete` concurrente podía contarse en ninguno o en los dos. En la subida normal el tamaño que cuenta es el **guardado** (tras
+reprocesar la imagen): si supera lo reservado, se vuelve a comprobar la cuota con ese tamaño antes de crear el registro. `GET /files/usage` devuelve `used_bytes`, `limit_bytes`, `remaining_bytes` y `max_file_bytes` del tenant.
 
 ## Protección sin antivirus (siempre activa)
 
