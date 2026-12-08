@@ -36,9 +36,9 @@ plataforma); a quien también tenga `users.impersonate` (sin cadenas); a quien t
 
 `EnforceImpersonation` (grupo `api`) responde 403 `impersonation_forbidden` en las rutas de
 `config/impersonation.php` → `blocked_routes` (`METODO ruta` con `*`): cambiar o resetear contraseña, editar el
-perfil/usuarios, 2FA (`user/2fa*`), verificación de correo, cierre de sesiones ajenas (`DELETE user/sessions*`), correo, borrar cuenta, API keys, impersonar, el modo
+perfil/usuarios, 2FA (`user/2fa*`), verificación de correo, cierre de sesiones ajenas (`DELETE user/sessions*`), borrar cuenta (`user/account-deletion*`), dispositivos push (`POST user/devices`), exportación de datos personales y su enlace (`user/data-export`), API keys, impersonar, el modo
 mantenimiento y todo lo que sobreviviría a la impersonación: escribir roles y permisos, crear empresas, invitar
-o cambiar miembros, crear o cambiar webhooks y escribir en la suscripción (`tenant/billing/*`). Leer sí se puede. **Añade aquí las rutas sensibles de tu proyecto** (pagos, exportaciones de datos personales...).
+o cambiar miembros, crear o cambiar webhooks y escribir en la suscripción (`tenant/billing/*`). Leer sí se puede. La ruta se compara ya decodificada (`ApiPath::path()` usa `decodedPath()`, como el router), así que `/api-%6beys` no evade el bloqueo. **Añade aquí las rutas sensibles de tu proyecto** (pagos, exportaciones de datos personales...).
 Con el token acotado a una empresa, el middleware fija `X-Tenant` a ella y rechaza otra con 403
 `impersonation_tenant_mismatch` (requiere la estrategia `header` de `multi-tenancy.resolution.strategies`, la
 primera por defecto).

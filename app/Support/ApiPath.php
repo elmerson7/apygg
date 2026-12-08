@@ -62,10 +62,14 @@ final class ApiPath
         return '/'.$prefix.($clean === '' ? '' : '/'.$clean);
     }
 
-    /** `Request::path()` sin el prefijo de versión. */
+    /**
+     * `Request::decodedPath()` sin el prefijo de versión. Va decodificada (como la ve el router de Laravel):
+     * con `path()` en crudo, `/auth/%6cogin` llegaría a `auth/login` en el router pero no casaría con ningún
+     * patrón de seguridad (rate limit, impersonación, IP...).
+     */
     public static function path(Request $request): string
     {
-        return self::strip($request->path());
+        return self::strip($request->decodedPath());
     }
 
     /** Como `Request::is()`, pero sobre la ruta sin el prefijo de versión. */

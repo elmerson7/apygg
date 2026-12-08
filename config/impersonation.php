@@ -28,13 +28,17 @@ return [
         '* auth/2fa*',
         '* auth/email/*',
         'DELETE user/sessions*',
-        '* user/email*',
-        '* user/delete*',
-        'DELETE user',
+        // Borrado de cuenta (RGPD), exportación de datos y su enlace, consentimientos legales en nombre del usuario.
+        '* user/account-deletion*', // module:privacy
+        'POST user/devices', // dispositivo push que seguiría recibiendo avisos del usuario
+        'POST user/data-export', // module:privacy
+        'GET user/data-export/*/link', // module:privacy
         'PUT users/*',
         'PATCH users/*',
         'DELETE users/*',
-        'POST users/*',
+        'POST users', 'POST users/*', // alta de usuario (con role_ids) y restaurar/asignar roles
+        'POST user/consents', 'DELETE user/consents/*', // module:privacy
+        'PUT user/notifications/preferences', // apagar avisos (incluidos los de seguridad)
         '* api-keys*',
         'POST admin/impersonate/[0-9]*', // stop sí se permite
         '* admin/maintenance*',
