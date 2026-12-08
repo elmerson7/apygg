@@ -87,6 +87,10 @@ return [
 
     // Suscripciones procesadas por ejecución de `billing:renew`.
     'renew_batch' => 200,
+    // `billing:renew` encadena lotes (por cursor de id) hasta agotar las vencidas o llegar a uno de estos topes; la
+    // siguiente ejecución (cada 15 min) continúa. Mantén `renew_max_seconds` por debajo del intervalo del schedule.
+    'renew_max_batches' => (int) env('BILLING_RENEW_MAX_BATCHES', 50),
+    'renew_max_seconds' => (int) env('BILLING_RENEW_MAX_SECONDS', 600),
 
     // Avisos a dueños/admins (docs/billing.md §Avisos). Las URL son del front (`{id}` = id de la factura).
     'notices' => [

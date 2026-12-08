@@ -85,7 +85,7 @@ Las POST de contratar, cambiar, pagar y asignar plan admiten `Idempotency-Key` (
   se emite una factura de ajuste (`subscription_update`) y el plan solo cambia **si se cobra**; si el cobro falla se anula el ajuste y nada cambia. Cualquier otro cambio (más barato, otro intervalo o moneda) se
   **programa para el final del periodo** (`scheduled_plan_price_id`; volver al plan actual lo cancela). En prueba el cambio no cobra.
 - **Cancelar.** Al final del periodo (`cancel_at_period_end`; el estado no cambia hasta entonces) o inmediata. Una alta `incomplete` se cancela al instante;
-  las facturas abiertas pasan a `void` (alta) o `uncollectible` (renovación impagada).
+  las facturas abiertas pasan a `void` (alta, ajuste y la renovación del periodo siguiente, que nunca se prestó). Un cobro de esa renovación a medias o incierto no se reenvía a ciegas: se consulta la pasarela por clave y, si cobró, se reembolsa; si nunca llegó, falla `invoice_void`. **Excepción:** si la suscripción estaba en `past_due`, la renovación impagada queda `uncollectible` y se sigue cobrando (el cliente usó el plan durante la gracia); así no se puede dejar fallar el cobro, usar la gracia y darse de baja sin pagar. La deuda por morosidad agotada también queda `uncollectible`.
 - **Pago manual** (plataforma): factura `open` o `uncollectible` -> `paid` con una fila `payments` `method=manual` (referencia, motivo, quién), con los mismos efectos que un cobro por
   la pasarela (activa la suscripción, avanza el periodo). Motivo obligatorio (`billing.manual-payment` en `audit.reason_required`); 409 `payment_in_progress` si la pasarela está cobrando y 409 `payment_pending` si queda un intento a medias (corte o timeout): ese intento PUDO cobrar, así que no se da por fallido; `billing:renew` lo resuelve con su misma clave y, si no cobró, ya se puede pagar a mano.
 - **Asignar un plan** (plataforma): si el tenant no tiene suscripción viva, la contrata; si la tiene, le cambia el plan. Mismas reglas que
@@ -130,8 +130,8 @@ Siempre permitido aunque haya bloqueo (`billing.enforcement.allow_paths`, patron
 
 ## Ciclo de cobro: `billing:renew`
 
-Programado cada 15 minutos (`routes/console.php`, `withoutOverlapping`). `RenewalService::due()` busca (sin filtro de tenant, auditado) las suscripciones con algo que
-hacer y `renew()` procesa **cada una dentro de su tenant** (`TenantContext::run`):
+Programado cada 15 minutos (`routes/console.php`, `withoutOverlapping`). `RenewalService::due(limit, afterId)` busca (sin filtro de tenant, auditado) las suscripciones con algo que
+hacer, **solo de tenants que se van a procesar** (activos, salvo `billing.renew_inactive_tenants`) y por cursor de id; el comando encadena lotes (`billing.renew_batch`) hasta agotarlas o llegar a `BILLING_RENEW_MAX_BATCHES` (50) / `BILLING_RENEW_MAX_SECONDS` (600), de modo que una fila que falla siempre o un tenant suspendido no bloquean a las demás. `renew()` procesa **cada una dentro de su tenant** (`TenantContext::run`):
 
 1. Fin de periodo (`trialing`/`active`): si hay baja pendiente -> `canceled`; si el importe es 0 -> el periodo avanza sin factura; si no, emite la factura del nuevo periodo (con el precio programado si lo hay) y la cobra.
 2. `past_due` con `next_retry_at` vencido: reintenta cobrar **la misma factura**.
@@ -161,7 +161,7 @@ Pruebas con procesos reales en `tests/Concurrency/FacturacionConcurrenteTest.php
 ## Cobros que vuelven con la factura ya cerrada
 
 - Factura **`void`** (baja inmediata o alta caducada mientras la pasarela cobraba, o ajuste de plan que ya no aplica porque la suscripción renovó entre medias): el cobro **no cuenta**. La operación síncrona (alta, cambio de plan, `/pay`) responde 409 `invoice_not_open` con `refund: refunded|pending` y la suscripción no se activa ni cambia.
-- Factura **`uncollectible`** (baja inmediata o morosidad agotada con un reintento en vuelo): la deuda quedó cobrada, así que pasa a `paid` (como un pago manual tardío); una suscripción terminada no revive.
+- Factura **`uncollectible`** (morosidad agotada, o baja inmediata en `past_due`, con un reintento en vuelo): la deuda quedó cobrada, así que pasa a `paid` (como un pago manual tardío); una suscripción terminada no revive.
 
 ### Reembolso automático
 
@@ -171,7 +171,7 @@ de idempotencia `refund-<id del pago>` (con el importe si es parcial: ver §Conc
 
 ## Tenants no activos
 
-`billing:renew` **no factura a tenants suspendidos o pendientes**: los omite, lo cuenta en la salida (`skipped_inactive_tenant`) y lo registra en el log de seguridad. `BILLING_RENEW_INACTIVE_TENANTS=true` (`billing.renew_inactive_tenants`) lo desactiva.
+`billing:renew` **no factura a tenants suspendidos o pendientes**: los excluye ya en la consulta de `due()` (así no ocupan el lote). Si un tenant se suspende entre la consulta y el proceso, se cuenta `skipped_inactive_tenant` y se registra en el log de seguridad. `BILLING_RENEW_INACTIVE_TENANTS=true` (`billing.renew_inactive_tenants`) lo desactiva.
 
 ## Alcance de la numeración (`tenant` / `global`)
 

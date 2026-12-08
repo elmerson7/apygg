@@ -10,6 +10,7 @@ use App\Enums\InvoiceReason;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionStatus;
+use App\Enums\TenantStatus;
 use App\Events\Billing\SubscriptionRenewed;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -39,17 +40,22 @@ class RenewalService implements RenewalServiceInterface
         private readonly SubscriptionLifecycleInterface $lifecycle,
     ) {}
 
-    public function due(int $limit): array
+    public function due(int $limit, int $afterId = 0): array
     {
         $now = now();
         $expireBefore = $now->copy()->subHours((int) config('billing.incomplete_expire_hours', 24));
 
         $rows = TenantQuery::withoutTenant(fn () => DB::table('subscriptions')
-            ->whereNull('deleted_at')
+            ->whereNull('subscriptions.deleted_at')
+            ->where('subscriptions.id', '>', $afterId)
+            // Solo tenants que `billing:renew` va a procesar: si no, los vencidos de tenants suspendidos (de id bajo) llenarían
+            // el lote para siempre y nunca llegaría el turno de los activos.
+            ->when(! config('billing.renew_inactive_tenants', false), fn ($q) => $q->whereExists(fn ($t) => $t->select(DB::raw(1))->from('tenants')
+                ->whereColumn('tenants.id', 'subscriptions.tenant_id')->where('tenants.status', TenantStatus::Active->value)))
             ->where(function ($q) use ($now, $expireBefore): void {
-                $q->where(fn ($q) => $q->whereIn('status', [SubscriptionStatus::Trialing->value, SubscriptionStatus::Active->value])->where('current_period_end', '<=', $now))
-                    ->orWhere(fn ($q) => $q->where('status', SubscriptionStatus::PastDue->value)->where('next_retry_at', '<=', $now))
-                    ->orWhere(fn ($q) => $q->where('status', SubscriptionStatus::Incomplete->value)->where('created_at', '<=', $expireBefore))
+                $q->where(fn ($q) => $q->whereIn('subscriptions.status', [SubscriptionStatus::Trialing->value, SubscriptionStatus::Active->value])->where('subscriptions.current_period_end', '<=', $now))
+                    ->orWhere(fn ($q) => $q->where('subscriptions.status', SubscriptionStatus::PastDue->value)->where('subscriptions.next_retry_at', '<=', $now))
+                    ->orWhere(fn ($q) => $q->where('subscriptions.status', SubscriptionStatus::Incomplete->value)->where('subscriptions.created_at', '<=', $expireBefore))
                     // Cobro por la pasarela interrumpido o con error transitorio: hay que retomarlo.
                     ->orWhereExists(fn ($q) => $q->select(DB::raw(1))->from('invoices')->join('payments', 'payments.invoice_id', '=', 'invoices.id')
                         ->whereColumn('invoices.subscription_id', 'subscriptions.id')
@@ -57,9 +63,9 @@ class RenewalService implements RenewalServiceInterface
                         ->where('payments.claimed_until', '<=', $now)
                         ->whereNull('payments.deleted_at'));
             })
-            ->orderBy('id')
+            ->orderBy('subscriptions.id')
             ->limit($limit)
-            ->get(['id', 'tenant_id']), 'barrido de renovaciones (billing:renew)');
+            ->get(['subscriptions.id', 'subscriptions.tenant_id']), 'barrido de renovaciones (billing:renew)');
 
         return array_values($rows->map(fn ($r) => ['id' => (int) $r->id, 'tenant_id' => (int) $r->tenant_id])->all());
     }

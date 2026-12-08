@@ -719,3 +719,8 @@ make testdb-migrate && make test
 - Sin migraciones. Permisos nuevos `tenants.read` y `tenants.manage` (`PermissionSeeder`; el rol `admin` los recibe al resembrar; asígnalos a quien administre empresas desde el panel).
 - `config/audit.php`: `reason_required` incorpora `tenant.suspend`, `tenant.reactivate`, `tenant.limit-override` y `mail-suppression.release`. Si fijas `AUDIT_REASON_REQUIRED` en tu `.env`, añade esas acciones.
 - Nuevo `TenantAdminServiceInterface` (enlazado en `ContractServiceProvider`). `Failure::guard()` trata ahora como error de dominio cualquier `ApiException`.
+
+## Facturación: `billing:renew` por cursor y baja inmediata sin deuda (revisión de seguridad de cobros)
+
+- Sin migraciones. `RenewalServiceInterface::due(int $limit, int $afterId = 0)` (parámetro nuevo: si tu proyecto implementa esta interfaz o tiene un doble de prueba propio, añade `int $afterId = 0` a su firma o PHP dará error fatal) filtra los tenants no activos en SQL y pagina por id; `billing:renew` encadena lotes hasta `BILLING_RENEW_MAX_BATCHES` (50) / `BILLING_RENEW_MAX_SECONDS` (600). La salida ya no cuenta `skipped_inactive_tenant` salvo carrera.
+- Cambio de conducta: la baja inmediata de una suscripción `active`/`trialing` anula (`void`) la factura de renovación abierta (antes `uncollectible`: un cobro pendiente retomado cobraba un periodo no prestado); un cobro incierto de esa factura se concilia con la pasarela y se reembolsa si cobró. En `past_due` no cambia: la renovación impagada queda `uncollectible` y se sigue cobrando (el cliente usó la gracia). Revisa tus tests si esperaban `uncollectible` tras la baja de una suscripción activa.

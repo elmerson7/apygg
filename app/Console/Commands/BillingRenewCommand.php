@@ -46,33 +46,39 @@ class BillingRenewCommand extends Command
             $tenantId = TenantQuery::withoutTenant(fn () => DB::table('subscriptions')->where('id', $id)->value('tenant_id'), 'billing:renew de una suscripción');
             $due = $tenantId === null ? [] : [['id' => $id, 'tenant_id' => (int) $tenantId]];
         } else {
-            $due = $renewals->due($limit);
+            $due = null;
         }
 
         $counts = [];
         $errors = 0;
+        $processed = 0;
 
-        foreach ($due as $row) {
-            try {
-                $tenant = Tenant::query()->find($row['tenant_id']);
+        // Recorre las vencidas por lotes con cursor (id > último): una fila que falla o se omite en cada pasada no bloquea
+        // a las demás. Se detiene al agotarlas o al llegar a `renew_max_batches` / `renew_max_seconds` (la siguiente
+        // ejecución sigue, porque lo ya renovado deja de estar vencido).
+        $started = microtime(true);
+        $maxBatches = max(1, (int) config('billing.renew_max_batches', 50));
+        $maxSeconds = max(1, (int) config('billing.renew_max_seconds', 600));
+        $cursor = 0;
+        $batches = 0;
 
-                if (! $tenant instanceof Tenant) {
-                    continue;
+        while (true) {
+            if ($due === null) {
+                $batch = $renewals->due($limit, $cursor);
+                if ($batch === []) {
+                    break;
                 }
+                $cursor = $batch[array_key_last($batch)]['id'];
+                $batches++;
+            } else {
+                $batch = $due;
+            }
 
-                // Cada suscripción se procesa DENTRO de su tenant (aislamiento fail-closed), no con un salto global.
-                if ($tenant->status !== TenantStatus::Active && ! config('billing.renew_inactive_tenants', false)) {
-                    $counts['skipped_inactive_tenant'] = ($counts['skipped_inactive_tenant'] ?? 0) + 1;
-                    LogService::info('billing:renew omite una suscripción de un tenant no activo', ['tenant_id' => $tenant->id, 'tenant_status' => $tenant->status->value, 'subscription_id' => $row['id']], 'security');
+            $processed += count($batch);
+            [$counts, $errors] = $this->processBatch($batch, $renewals, $tenants, $counts, $errors);
 
-                    continue;
-                }
-
-                $outcome = $tenants->run($tenant, fn () => $renewals->renew($row['id']));
-                $counts[$outcome->value] = ($counts[$outcome->value] ?? 0) + 1;
-            } catch (Throwable $e) {
-                $errors++;
-                LogService::error('billing:renew falló para una suscripción', ['subscription_id' => $row['id'], 'error' => $e::class.': '.$e->getMessage()], 'security');
+            if ($due !== null || $batches >= $maxBatches || (microtime(true) - $started) >= $maxSeconds) {
+                break;
             }
         }
 
@@ -90,7 +96,7 @@ class BillingRenewCommand extends Command
         }
 
         ksort($counts);
-        $this->info('Suscripciones procesadas: '.count($due).' ('.($counts === [] ? 'nada que hacer' : implode(', ', array_map(fn ($k, $v) => "{$k}: {$v}", array_keys($counts), $counts))).')');
+        $this->info('Suscripciones procesadas: '.$processed.' ('.($counts === [] ? 'nada que hacer' : implode(', ', array_map(fn ($k, $v) => "{$k}: {$v}", array_keys($counts), $counts))).')');
 
         if ($errors > 0) {
             $this->error("{$errors} suscripciones fallaron (ver el log).");
@@ -99,5 +105,40 @@ class BillingRenewCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @param  list<array{id: int, tenant_id: int}>  $batch
+     * @param  array<string, int>  $counts
+     * @return array{0: array<string, int>, 1: int}
+     */
+    private function processBatch(array $batch, RenewalServiceInterface $renewals, TenantContext $tenants, array $counts, int $errors): array
+    {
+        foreach ($batch as $row) {
+            try {
+                $tenant = Tenant::query()->find($row['tenant_id']);
+
+                if (! $tenant instanceof Tenant) {
+                    continue;
+                }
+
+                // Cada suscripción se procesa DENTRO de su tenant (aislamiento fail-closed), no con un salto global.
+                // `due()` ya filtra los no activos; esto cubre el que cambió de estado entre medias y `--subscription`.
+                if ($tenant->status !== TenantStatus::Active && ! config('billing.renew_inactive_tenants', false)) {
+                    $counts['skipped_inactive_tenant'] = ($counts['skipped_inactive_tenant'] ?? 0) + 1;
+                    LogService::info('billing:renew omite una suscripción de un tenant no activo', ['tenant_id' => $tenant->id, 'tenant_status' => $tenant->status->value, 'subscription_id' => $row['id']], 'security');
+
+                    continue;
+                }
+
+                $outcome = $tenants->run($tenant, fn () => $renewals->renew($row['id']));
+                $counts[$outcome->value] = ($counts[$outcome->value] ?? 0) + 1;
+            } catch (Throwable $e) {
+                $errors++;
+                LogService::error('billing:renew falló para una suscripción', ['subscription_id' => $row['id'], 'error' => $e::class.': '.$e->getMessage()], 'security');
+            }
+        }
+
+        return [$counts, $errors];
     }
 }

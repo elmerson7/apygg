@@ -446,11 +446,21 @@ class SubscriptionService implements SubscriptionServiceInterface
         return (string) (Subscription::query()->whereIn('status', SubscriptionStatus::liveValues())->value('currency') ?? config('billing.default_currency', 'USD'));
     }
 
-    /** Facturas abiertas de una suscripción que se da de baja: la del alta se anula; la de una renovación impagada queda incobrable. */
+    /**
+     * Baja voluntaria inmediata. Se llama antes de pasar a `canceled`, así que `$subscription->status` es el de antes de la baja.
+     * - En `past_due` la renovación impagada queda `uncollectible`: el cliente usó el plan durante la gracia, es deuda y se sigue
+     *   cobrando (un reintento en vuelo que la pasarela cobre la salda). Anularla permitiría dejar fallar el cobro, usar la gracia
+     *   y darse de baja sin pagar.
+     * - En cualquier otro caso se anula (`void`): alta, ajuste o renovación de un periodo que aún no se prestó. Un cobro en vuelo o
+     *   incierto no se pierde: `PaymentProcessor` consulta la pasarela por clave y, si cobró, lo reembolsa; si nunca llegó, no se
+     *   envía (`invoice_void`).
+     */
     private function closeOpenInvoices(Subscription $subscription): void
     {
+        $wasPastDue = $subscription->status === SubscriptionStatus::PastDue;
+
         foreach (Invoice::query()->where('subscription_id', $subscription->id)->where('status', InvoiceStatus::Open->value)->lockForUpdate()->get() as $invoice) {
-            if ($invoice->billing_reason === InvoiceReason::Cycle) {
+            if ($wasPastDue && $invoice->billing_reason === InvoiceReason::Cycle) {
                 $invoice->status = InvoiceStatus::Uncollectible;
             } else {
                 $invoice->status = InvoiceStatus::Void;
