@@ -113,7 +113,7 @@ class AdaptiveRateLimitingMiddleware
     protected function matchesPattern(string $path, string $pattern): bool
     {
         // Convertir patrón wildcard a regex
-        $pattern = str_replace('*', '.*', preg_quote($pattern, '/'));
+        $pattern = str_replace('\\*', '.*', preg_quote($pattern, '/'));
 
         return (bool) preg_match("/^{$pattern}$/", $path);
     }
