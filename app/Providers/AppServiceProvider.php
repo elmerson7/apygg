@@ -17,17 +17,17 @@ use App\Support\Tenancy\PermissionTeamsSchema;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
-use Illuminate\Auth\Events\PasswordReset; // module:docs-assistant
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit; // module:docs-assistant
-use Illuminate\Http\Request;
+use Illuminate\Http\Request; // module:docs-assistant
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Log; // module:docs-assistant
-use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter; // module:docs-assistant
 use Illuminate\Support\ServiceProvider;
 use Laravel\Telescope\Telescope;
 use Monolog\Logger;
