@@ -2,6 +2,7 @@
 
 namespace App\OpenApi;
 
+use App\Helpers\Cfg;
 use App\Support\ApiPath;
 use Dedoc\Scramble\Generator;
 use Dedoc\Scramble\GeneratorResult;
@@ -19,7 +20,7 @@ final class OpenApiDocument
 {
     public static function path(): string
     {
-        return base_path((string) config('scramble.export_path', 'docs/openapi.json'));
+        return base_path(Cfg::string('scramble.export_path', 'docs/openapi.json'));
     }
 
     public static function generate(): GeneratorResult
@@ -27,7 +28,7 @@ final class OpenApiDocument
         return app(Generator::class)->generate(
             Scramble::getGeneratorConfig(Scramble::DEFAULT_API)
                 ->cloneWithoutExposing()
-                ->useConfig([...config('scramble'), 'servers' => ['Local' => config('scramble.export_server_url')]])
+                ->useConfig([...self::scrambleConfig(), 'servers' => ['Local' => config('scramble.export_server_url')]])
         );
     }
 
@@ -48,6 +49,7 @@ final class OpenApiDocument
      */
     public static function spec(): array
     {
+        /** @var array<string, mixed> $spec */
         $spec = self::generate()->spec();
         $prefix = ApiPath::prefix();
 
@@ -55,7 +57,7 @@ final class OpenApiDocument
             return $spec;
         }
 
-        $root = rtrim((string) config('scramble.export_server_url'), '/');
+        $root = rtrim(Cfg::string('scramble.export_server_url'), '/');
         $servers = array_map(fn ($server) => [...(array) $server, 'url' => $root], array_values((array) ($spec['servers'] ?? [['url' => $root]])));
         $paths = [];
 
@@ -65,6 +67,7 @@ final class OpenApiDocument
             if ($path === '/'.$prefix || str_starts_with($path, '/'.$prefix.'/')) {
                 $paths['/'.ltrim(substr($path, strlen($prefix) + 1), '/')] = $item;
             } else {
+                /** @var array<string, mixed> $item */
                 $item['servers'] = $servers;
                 $paths[$path] = $item;
             }
@@ -83,6 +86,7 @@ final class OpenApiDocument
      */
     public static function withoutServers(): array
     {
+        /** @var array{servers?: mixed, paths?: array<string, array<string, mixed>>} $spec */
         $spec = self::spec();
         unset($spec['servers']);
 
@@ -96,5 +100,16 @@ final class OpenApiDocument
     public static function render(): string
     {
         return self::encode(self::spec());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function scrambleConfig(): array
+    {
+        /** @var array<string, mixed> $config */
+        $config = config('scramble');
+
+        return $config;
     }
 }

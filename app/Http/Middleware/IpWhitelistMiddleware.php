@@ -59,6 +59,7 @@ class IpWhitelistMiddleware
      */
     protected function isIpBlacklisted(string $ip): bool
     {
+        /** @var list<string> $blacklist */
         $blacklist = config('security.ip_blacklist', []);
 
         if (empty($blacklist)) {
@@ -99,6 +100,7 @@ class IpWhitelistMiddleware
      */
     protected function requiresWhitelist(string $path): bool
     {
+        /** @var list<string> $criticalEndpoints */
         $criticalEndpoints = config('security.critical_endpoints', []);
 
         if (empty($criticalEndpoints)) {
@@ -121,6 +123,7 @@ class IpWhitelistMiddleware
      */
     protected function getWhitelistForEndpoint(string $path): ?array
     {
+        /** @var array<string, list<string>> $endpointWhitelists */
         $endpointWhitelists = config('security.endpoint_whitelists', []);
 
         foreach ($endpointWhitelists as $pattern => $whitelist) {
@@ -130,6 +133,7 @@ class IpWhitelistMiddleware
         }
 
         // Si no hay whitelist específica, usar la global
+        /** @var list<string> $globalWhitelist */
         $globalWhitelist = config('security.ip_whitelist', []);
 
         return ! empty($globalWhitelist) ? $globalWhitelist : null;

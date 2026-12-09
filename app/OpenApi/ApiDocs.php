@@ -2,6 +2,7 @@
 
 namespace App\OpenApi;
 
+use App\Helpers\Cfg;
 use App\OpenApi\Extensions\ApiContractOperationExtension;
 use App\OpenApi\Extensions\ApiErrorExceptionToResponse;
 use Dedoc\Scramble\Scramble;
@@ -23,7 +24,7 @@ final class ApiDocs
         Scramble::configure()
             ->routes(self::includesRoute(...))
             ->withDocumentTransformers(function (OpenApi $openApi): void {
-                $openApi->info->title = (string) config('app.title');
+                $openApi->info->title = Cfg::string('app.title');
 
                 $openApi->components->addSecurityScheme(
                     ApiContractOperationExtension::BEARER,

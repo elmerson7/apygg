@@ -39,7 +39,7 @@ class TenantMemberService implements TenantMemberServiceInterface
         }
 
         if (! empty($filters['search'])) {
-            $like = '%'.addcslashes((string) $filters['search'], '\\%_').'%';
+            $like = '%'.addcslashes(is_scalar($filters['search']) ? (string) $filters['search'] : '', '\\%_').'%';
             $query->where(fn (Builder $q) => $q->where('users.name', 'ILIKE', $like)->orWhere('users.email', 'ILIKE', $like));
         }
 
@@ -59,7 +59,7 @@ class TenantMemberService implements TenantMemberServiceInterface
 
             DB::table('tenant_user')->where('id', $target->id)->update(['role' => $role, 'updated_at' => now()]);
 
-            $this->audit->recordAction('tenant.member-role-changed', $tenant, null, ['user_id' => (int) $target->user_id, 'role_before' => $target->role, 'role_after' => $role], (int) $tenant->getKey());
+            $this->audit->recordAction('tenant.member-role-changed', $tenant, null, ['user_id' => (int) $target->user_id, 'role_before' => $target->role, 'role_after' => $role], $tenant->id);
 
             // Dentro de la transacción y con el tenant bloqueado: dos cambios simultáneos se serializan y
             // el rol de Spatie siempre refleja el último `tenant_user.role` confirmado.
@@ -83,7 +83,7 @@ class TenantMemberService implements TenantMemberServiceInterface
                 'updated_at' => now(),
             ]);
 
-            $this->audit->recordAction('tenant.member-suspended', $tenant, null, ['user_id' => (int) $target->user_id], (int) $tenant->getKey());
+            $this->audit->recordAction('tenant.member-suspended', $tenant, null, ['user_id' => (int) $target->user_id], $tenant->id);
         });
 
         return $this->find($tenant, $userId);
@@ -97,7 +97,7 @@ class TenantMemberService implements TenantMemberServiceInterface
                 'updated_at' => now(),
             ]);
 
-            $this->audit->recordAction('tenant.member-reactivated', $tenant, null, ['user_id' => (int) $target->user_id], (int) $tenant->getKey());
+            $this->audit->recordAction('tenant.member-reactivated', $tenant, null, ['user_id' => (int) $target->user_id], $tenant->id);
         });
 
         return $this->find($tenant, $userId);
@@ -110,7 +110,7 @@ class TenantMemberService implements TenantMemberServiceInterface
 
             DB::table('tenant_user')->where('id', $target->id)->delete();
 
-            $this->audit->recordAction('tenant.member-removed', $tenant, null, ['user_id' => (int) $target->user_id, 'role' => $target->role], (int) $tenant->getKey());
+            $this->audit->recordAction('tenant.member-removed', $tenant, null, ['user_id' => (int) $target->user_id, 'role' => $target->role], $tenant->id);
         });
 
         $member = User::query()->find($userId);

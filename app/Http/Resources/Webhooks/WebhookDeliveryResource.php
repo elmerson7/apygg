@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Webhooks;
 
+use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -22,6 +23,7 @@ class WebhookDeliveryResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        /** @var WebhookDelivery $delivery */
         $delivery = $this->resource;
 
         return [
@@ -38,14 +40,17 @@ class WebhookDeliveryResource extends JsonResource
             'updated_at' => $delivery->updated_at->toIso8601String(),
 
             // Payload (puede ser grande, incluir solo si se solicita)
-            'payload' => $this->when($request->get('include_payload', false), $delivery->payload),
+            'payload' => $this->when(! empty($request->get('include_payload', false)), $delivery->payload),
 
             // Relaciones opcionales
             'webhook' => $this->whenLoaded('webhook', function () use ($delivery) {
+                /** @var Webhook $webhook whenLoaded no ejecuta el cierre si la relación es null */
+                $webhook = $delivery->webhook;
+
                 return [
-                    'id' => $delivery->webhook->id,
-                    'name' => $delivery->webhook->name,
-                    'url' => $delivery->webhook->url,
+                    'id' => $webhook->id,
+                    'name' => $webhook->name,
+                    'url' => $webhook->url,
                 ];
             }),
         ];

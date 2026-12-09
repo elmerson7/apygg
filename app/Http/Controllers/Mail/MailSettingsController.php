@@ -16,10 +16,15 @@ class MailSettingsController extends Controller
 {
     public function index(): JsonResponse
     {
+        /** @var int|string|null $dailyLimit */
+        $dailyLimit = MailSetting::getValue(MailSetting::KEY_DAILY_LIMIT, 0);
+        /** @var int|string|null $rateLimit */
+        $rateLimit = MailSetting::getValue(MailSetting::KEY_RATE_LIMIT, 0);
+
         return $this->sendSuccess([
             MailSetting::KEY_GLOBAL_PAUSE => MailSetting::isGloballyPaused(),
-            MailSetting::KEY_DAILY_LIMIT => (int) MailSetting::getValue(MailSetting::KEY_DAILY_LIMIT, 0),
-            MailSetting::KEY_RATE_LIMIT => (int) MailSetting::getValue(MailSetting::KEY_RATE_LIMIT, 0),
+            MailSetting::KEY_DAILY_LIMIT => (int) $dailyLimit,
+            MailSetting::KEY_RATE_LIMIT => (int) $rateLimit,
         ], 'Ajustes de correo obtenidos exitosamente');
     }
 

@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use Closure;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Columna de un exportador: clave del atributo, clave de traducción de la cabecera y formato.
@@ -11,7 +12,7 @@ use Closure;
 final class ExportColumn
 {
     /**
-     * @param  Closure(mixed): mixed|null  $value
+     * @param  (Closure(Model): mixed)|null  $value
      */
     public function __construct(
         public readonly string $key,

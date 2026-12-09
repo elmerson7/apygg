@@ -24,6 +24,7 @@ class AdminUserSeeder extends Seeder
 {
     public function run(): void
     {
+        /** @var string|null $email */
         $email = config('auth.initial_admin.email');
 
         if (! $email) {

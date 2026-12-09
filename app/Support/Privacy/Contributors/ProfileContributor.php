@@ -44,7 +44,7 @@ class ProfileContributor implements PersonalDataContributor
 
     public function erase(User $user): void
     {
-        $id = $user->getKey();
+        $id = $user->id;
 
         DB::table('user_profiles')->where('user_id', $id)->delete();
 

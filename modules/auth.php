@@ -72,6 +72,7 @@ return [
         'tests/Concurrency/RegistroConcurrenteTest.php',
         'tests/Feature/ApiKeys',
         'tests/Feature/Auth',
+        'tests/Feature/Authorization/OrdenMiddlewaresTest.php',
         'tests/Feature/Middleware/AutenticacionOpcionalTest.php',
         'tests/Contract/DosFactoresContractTest.php',
         'tests/Contract/ApiKeysContractTest.php',

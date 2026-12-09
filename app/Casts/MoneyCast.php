@@ -26,7 +26,9 @@ class MoneyCast implements CastsAttributes, SerializesCastableAttributes
     public function get(Model $model, string $key, mixed $value, array $attributes): ?Money
     {
         $minorColumn = $this->minorColumn($key);
+        /** @var int|string|null $minor */
         $minor = $attributes[$minorColumn] ?? null;
+        /** @var string|null $currency */
         $currency = $attributes[$this->currencyColumn] ?? null;
 
         if ($minor === null || $currency === null) {

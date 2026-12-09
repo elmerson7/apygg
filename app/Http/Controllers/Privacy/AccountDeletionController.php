@@ -25,7 +25,9 @@ class AccountDeletionController extends Controller
 
     public function store(RequestAccountDeletionRequest $request): JsonResponse
     {
-        $row = $this->deletions->request($this->authUser($request), (string) $request->validated('password'), $request->validated('second_factor'), $request->ip());
+        /** @var string|null $secondFactor */
+        $secondFactor = $request->validated('second_factor');
+        $row = $this->deletions->request($this->authUser($request), $request->string('password')->toString(), $secondFactor, $request->ip());
 
         return $this->sendSuccess($this->present($row), 'Borrado de cuenta programado', 202);
     }

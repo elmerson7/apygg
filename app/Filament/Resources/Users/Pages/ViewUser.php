@@ -51,7 +51,7 @@ class ViewUser extends ViewRecord
                     Gate::authorize('manageRoles', $record);
 
                     $roleIds = array_values(array_map('intval', $data['role_ids']));
-                    $currentIds = $record->roles->pluck('id')->map(fn ($id): int => (int) $id)->all();
+                    $currentIds = array_map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0, $record->roles->pluck('id')->all());
                     $changed = array_merge(array_diff($roleIds, $currentIds), array_diff($currentIds, $roleIds));
 
                     foreach (Role::whereIn('id', $changed)->get() as $role) {

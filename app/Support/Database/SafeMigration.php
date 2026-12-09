@@ -21,11 +21,19 @@ abstract class SafeMigration extends Migration
 {
     protected function withTimeouts(Closure $callback, ?string $lock = null, ?string $statement = null): mixed
     {
-        $lock ??= (string) config('migration-lint.lock_timeout', '5s');
-        $statement ??= (string) config('migration-lint.statement_timeout', '60s');
+        /** @var scalar|null $configLock */
+        $configLock = config('migration-lint.lock_timeout', '5s');
+        /** @var scalar|null $configStatement */
+        $configStatement = config('migration-lint.statement_timeout', '60s');
+        $lock ??= (string) $configLock;
+        $statement ??= (string) $configStatement;
 
-        $prevLock = (string) (DB::selectOne('SHOW lock_timeout')->lock_timeout ?? '0');
-        $prevStatement = (string) (DB::selectOne('SHOW statement_timeout')->statement_timeout ?? '0');
+        /** @var object{lock_timeout?: scalar|null}|null $lockRow */
+        $lockRow = DB::selectOne('SHOW lock_timeout');
+        /** @var object{statement_timeout?: scalar|null}|null $statementRow */
+        $statementRow = DB::selectOne('SHOW statement_timeout');
+        $prevLock = (string) ($lockRow->lock_timeout ?? '0');
+        $prevStatement = (string) ($statementRow->statement_timeout ?? '0');
 
         DB::statement('SET lock_timeout = '.DB::getPdo()->quote($lock));
         DB::statement('SET statement_timeout = '.DB::getPdo()->quote($statement));

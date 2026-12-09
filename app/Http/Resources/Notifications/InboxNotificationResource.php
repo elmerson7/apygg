@@ -17,6 +17,7 @@ class InboxNotificationResource extends BaseResource
     public function toArray(Request $request): array
     {
         /** @var InboxNotification $notification */
+        /** @var InboxNotification $notification */
         $notification = $this->resource;
 
         return [

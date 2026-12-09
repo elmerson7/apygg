@@ -26,6 +26,9 @@ use RuntimeException;
  *   `billing.invoice.sequence` (bloqueo de fila + `next_value`, como `SequenceInterface`) y lo reparte en orden
  *   cronológico; con alcance `tenant`, una secuencia por empresa.
  * - Sin estado entre llamadas (Octane): todo vive en variables locales de `run()`.
+ *
+ * @phpstan-import-type InvoicePlan from BillingScenario
+ * @phpstan-import-type SubscriptionPlan from BillingScenario
  */
 final class LoadDataGenerator
 {
@@ -80,6 +83,7 @@ final class LoadDataGenerator
             ->selectRaw("max(substring(slug from '[0-9]+\$')::bigint) as m")
             ->value('m');
 
+        /** @var int|string|null $max */
         return (int) $max + 1;
     }
 
@@ -93,7 +97,7 @@ final class LoadDataGenerator
         $asOf = ($options->asOf ?? CarbonImmutable::now())->startOfSecond();
         $first = $this->nextIndex();
         $roleIds = $this->roleIds();
-        $scenario = new BillingScenario($this->catalog(), array_values(array_map('intval', (array) config('billing.dunning.retry_days', [1, 3, 5]))));
+        $scenario = new BillingScenario($this->catalog(), $this->retryDays());
         $hash = (string) app('hash')->make($options->password);
 
         $totals = ['tenants' => 0, 'users' => 0, 'memberships' => 0, 'subscriptions' => 0, 'invoices' => 0, 'payments' => 0, 'files' => 0, 'notifications' => 0, 'first_index' => $first, 'last_index' => $first - 1, 'credentials' => []];
@@ -136,11 +140,11 @@ final class LoadDataGenerator
 
         $roles = TenantRoles::names();
         $owner = TenantRoles::owner();
-        $defaultRole = (string) config('multi-tenancy.onboarding.default_role', 'member');
+        $defaultRole = $this->configString('multi-tenancy.onboarding.default_role', 'member');
         $adminRole = $this->adminRole($roles, $owner, $defaultRole);
         $teams = (bool) config('permission.teams');
-        $teamKey = (string) config('permission.column_names.team_foreign_key', 'tenant_id');
-        $userRoleId = $roleIds[(string) config('auth.default_role', 'user')] ?? null;
+        $teamKey = $this->configString('permission.column_names.team_foreign_key', 'tenant_id');
+        $userRoleId = $roleIds[$this->configString('auth.default_role', 'user')] ?? null;
         $morph = (new User)->getMorphClass();
         $stamp = fn (CarbonInterface $d): string => $d->format('Y-m-d H:i:s');
 
@@ -170,7 +174,7 @@ final class LoadDataGenerator
                 'trial_ends_at' => isset($sub['trial_ends_at']) ? $stamp($sub['trial_ends_at']) : null,
                 'locale' => $locale,
                 'timezone' => self::TIMEZONES[$rng->getInt(0, 4)],
-                'currency' => $sub['currency'] ?? (string) config('billing.default_currency', 'USD'),
+                'currency' => $sub['currency'] ?? $this->configString('billing.default_currency', 'USD'),
                 'created_at' => $stamp($created),
                 'updated_at' => $stamp($created),
             ];
@@ -202,7 +206,7 @@ final class LoadDataGenerator
                 $memberRows[] = $this->membership($tenantId, $userId, $role, $suspended ? 'suspended' : 'active', $k === 1 ? null : $userIds[$pos * $userCount], $joined, $stamp);
                 $members[$index][] = ['id' => $userId, 'role' => $role, 'joined' => $joined, 'active' => ! $suspended];
                 $roleRows[] = $this->roleRow($userRoleId, $userId, $morph, $teams ? $teamKey : null, $teams ? $tenantId : null);
-                $roleRows[] = $this->roleRow($roleIds[(string) config("multi-tenancy.onboarding.roles.{$role}.spatie_role")] ?? null, $userId, $morph, $teams ? $teamKey : null, $teams ? $tenantId : null);
+                $roleRows[] = $this->roleRow($roleIds[$this->configString("multi-tenancy.onboarding.roles.{$role}.spatie_role")] ?? null, $userId, $morph, $teams ? $teamKey : null, $teams ? $tenantId : null);
 
                 if (count($credentials) < $credentialsLimit * 2 && ($k === 1 || $k === $userCount) && ! $suspended) {
                     $credentials[] = ['tenant_id' => $tenantId, 'slug' => $slug, 'email' => $email, 'role' => $role];
@@ -286,7 +290,7 @@ final class LoadDataGenerator
                     }
                     $other = ($pos + $rng->getInt(1, $n - 1)) % $n;
                     $memberRows[] = $this->membership($tenantIds[$other], $m['id'], $defaultRole, 'active', null, $m['joined'], $stamp);
-                    $roleRows[] = $this->roleRow($roleIds[(string) config("multi-tenancy.onboarding.roles.{$defaultRole}.spatie_role")] ?? null, $m['id'], $morph, $teams ? $teamKey : null, $teams ? $tenantIds[$other] : null);
+                    $roleRows[] = $this->roleRow($roleIds[$this->configString("multi-tenancy.onboarding.roles.{$defaultRole}.spatie_role")] ?? null, $m['id'], $morph, $teams ? $teamKey : null, $teams ? $tenantIds[$other] : null);
                 }
             }
         }
@@ -352,9 +356,9 @@ final class LoadDataGenerator
     /**
      * Facturas (con numeración sin huecos), líneas y pagos de un lote.
      *
-     * @param  list<array{index: int, tenant_id: int, inv: array<string, mixed>}>  $plans
+     * @param  list<array{index: int, tenant_id: int, inv: InvoicePlan}>  $plans
      * @param  array<int, int>  $subIdByIndex
-     * @param  array<int, array{tenant_id: int, plan: array<string, mixed>}>  $subPlans
+     * @param  array<int, array{tenant_id: int, plan: SubscriptionPlan}>  $subPlans
      * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>, 2: list<array<string, mixed>>}
      */
     private function invoices(array $plans, array $subIdByIndex, array $subPlans, Closure $stamp): array
@@ -365,11 +369,11 @@ final class LoadDataGenerator
 
         $invoiceIds = $this->reserveIds('invoices', count($plans));
         /** @var numeric-string $rate */
-        $rate = (string) config('billing.tax.rate', '0');
-        $label = (string) config('billing.tax.label', '');
+        $rate = $this->configString('billing.tax.rate', '0');
+        $label = $this->configString('billing.tax.label', '');
         $scope = config('billing.invoice.sequence_scope') === 'tenant' ? 'tenant' : 'global';
-        $dueDays = (int) config('billing.invoice.due_days', 0);
-        $name = (string) config('billing.invoice.sequence', 'billing_invoice');
+        $dueDays = $this->configInt('billing.invoice.due_days', 0);
+        $name = $this->configString('billing.invoice.sequence', 'billing_invoice');
 
         // Orden cronológico (y por empresa) para asignar los números.
         $order = array_keys($plans);
@@ -477,6 +481,7 @@ final class LoadDataGenerator
     private function reserveSequences(string $name, array $needs): array
     {
         ksort($needs);
+        /** @var array<string, scalar|null> $def */
         $def = array_merge((array) config('sequences.defaults', []), (array) config("sequences.definitions.{$name}", []));
         $reserved = [];
 
@@ -517,6 +522,31 @@ final class LoadDataGenerator
         return $reserved;
     }
 
+    /** @return list<int> */
+    private function retryDays(): array
+    {
+        /** @var array<array-key, int|string> $days */
+        $days = (array) config('billing.dunning.retry_days', [1, 3, 5]);
+
+        return array_values(array_map(static fn ($day): int => (int) $day, $days));
+    }
+
+    private function configString(string $key, string $default = ''): string
+    {
+        /** @var scalar|null $value */
+        $value = config($key, $default);
+
+        return (string) $value;
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
+    }
+
     private function sequenceKey(?int $tenantId, string $period): string
     {
         return ($tenantId ?? '').'|'.$period;
@@ -524,7 +554,9 @@ final class LoadDataGenerator
 
     private function period(string $name, CarbonInterface $issuedAt): string
     {
-        $reset = (string) (config("sequences.definitions.{$name}.reset") ?? config('sequences.defaults.reset', 'none'));
+        /** @var scalar|null $configured */
+        $configured = config("sequences.definitions.{$name}.reset") ?? config('sequences.defaults.reset', 'none');
+        $reset = (string) $configured;
 
         return $reset === 'yearly' ? $issuedAt->format('Y') : '';
     }
@@ -570,7 +602,13 @@ final class LoadDataGenerator
         $out = [];
 
         foreach ($rows as $row) {
-            $key = $row['role_id'].'|'.$row['model_id'].'|'.($teamKey !== null ? $row[$teamKey] : '');
+            /** @var scalar|null $roleId */
+            $roleId = $row['role_id'];
+            /** @var scalar|null $modelId */
+            $modelId = $row['model_id'];
+            /** @var scalar|null $teamId */
+            $teamId = $teamKey !== null ? $row[$teamKey] : '';
+            $key = $roleId.'|'.$modelId.'|'.$teamId;
             if (! isset($seen[$key])) {
                 $seen[$key] = true;
                 $out[] = $row;
@@ -599,10 +637,13 @@ final class LoadDataGenerator
     private function roleIds(): array
     {
         /** @var array<string, int> $ids */
-        $ids = DB::table('roles')->where('guard_name', 'api')->pluck('id', 'name')->map(fn ($v) => (int) $v)->all();
+        $ids = DB::table('roles')->where('guard_name', 'api')->pluck('id', 'name')->map(function ($v): int {
+            /** @var int|string $v */
+            return (int) $v;
+        })->all();
 
         foreach (TenantRoles::names() as $role) {
-            $spatie = (string) config("multi-tenancy.onboarding.roles.{$role}.spatie_role");
+            $spatie = $this->configString("multi-tenancy.onboarding.roles.{$role}.spatie_role");
             if (! isset($ids[$spatie])) {
                 throw new RuntimeException("Falta el rol [{$spatie}]: ejecuta `php artisan db:seed --class=RoleSeeder`.");
             }
@@ -630,6 +671,7 @@ final class LoadDataGenerator
         $prices = DB::table('plan_prices')->where('is_active', true)->whereNull('deleted_at')->orderBy('id')->get();
         $codeById = $plans->pluck('code', 'id');
         foreach ($prices as $price) {
+            /** @var scalar|null $code */
             $code = $codeById[$price->plan_id] ?? null;
             if ($code !== null) {
                 $pricesByCode[(string) $code][(string) $price->currency][(string) $price->interval] = ['id' => (int) $price->id, 'amount' => (int) $price->unit_amount_minor];

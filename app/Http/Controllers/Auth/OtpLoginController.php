@@ -57,6 +57,6 @@ class OtpLoginController extends Controller
     {
         return is_string($email) && $email !== ''
             ? [OtpLoginServiceInterface::CHANNEL_MAIL, $email]
-            : [OtpLoginServiceInterface::CHANNEL_SMS, (string) $phone];
+            : [OtpLoginServiceInterface::CHANNEL_SMS, is_scalar($phone) ? (string) $phone : ''];
     }
 }

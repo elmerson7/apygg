@@ -58,11 +58,11 @@ class MailSuppressionService implements MailSuppressionServiceInterface
 
     public function suppressFromProviderEvent(array $payload, string $source): array
     {
-        $type = (string) ($payload['type'] ?? '');
+        $type = is_scalar($payload['type'] ?? null) ? (string) $payload['type'] : '';
 
         if ($type === 'email.complained') {
             $reason = MailSuppression::REASON_COMPLAINT;
-        } elseif ($type === 'email.bounced' && mb_strtolower((string) data_get($payload, 'data.bounce.type', '')) === 'permanent') {
+        } elseif ($type === 'email.bounced' && mb_strtolower(is_scalar($bounceType = data_get($payload, 'data.bounce.type', '')) ? (string) $bounceType : '') === 'permanent') {
             $reason = MailSuppression::REASON_BOUNCE;
         } else {
             return [];

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Contracts\PaymentGatewayInterface;
 use App\Contracts\PushTransportInterface;
 use App\Contracts\SmsSenderInterface;
+use App\Helpers\Cfg;
 use App\Integrations\Payments\FakePaymentGateway;
 use App\Integrations\Payments\NullPaymentGateway;
 use App\Integrations\Payments\StripePaymentGateway;
@@ -41,7 +42,7 @@ class IntegrationsServiceProvider extends ServiceProvider
             'fake' => fn () => new FakeSmsSender,
             'real' => fn () => match (config('integrations.sms.driver', 'http')) {
                 'log' => new LogSmsSender,
-                'http' => new HttpSmsSender([...(array) config('integrations.sms.http'), 'from' => config('integrations.sms.from')]),
+                'http' => new HttpSmsSender(self::smsHttpConfig()),
                 default => throw new InvalidArgumentException('SMS_DRIVER no válido: usa http o log'),
             },
         ]);
@@ -52,7 +53,7 @@ class IntegrationsServiceProvider extends ServiceProvider
             'fake' => fn () => new FakePaymentGateway,
             'null' => fn () => new NullPaymentGateway,
             'real' => fn () => match (config('integrations.payments.provider', 'stripe')) {
-                'stripe' => new StripePaymentGateway((array) config('services.stripe')),
+                'stripe' => new StripePaymentGateway(self::arrayConfig('services.stripe')),
                 default => throw new InvalidArgumentException('PAYMENTS_PROVIDER no válido: usa stripe (u otra pasarela registrada aquí, docs/billing.md §Añadir una pasarela)'),
             },
         ]);
@@ -62,7 +63,7 @@ class IntegrationsServiceProvider extends ServiceProvider
             'fake' => fn () => new FakePushTransport,
             'real' => fn () => match (config('integrations.push.driver', 'fcm')) {
                 'log' => new LogPushTransport,
-                'fcm' => new FcmPushTransport((array) config('integrations.push.fcm')),
+                'fcm' => new FcmPushTransport(self::fcmConfig()),
                 default => throw new InvalidArgumentException('PUSH_DRIVER no válido: usa fcm o log'),
             },
         ]);
@@ -81,7 +82,7 @@ class IntegrationsServiceProvider extends ServiceProvider
 
         // Webhooks entrantes: por IP y proveedor, para que un proveedor ruidoso no ahogue a los demás.
         RateLimiter::for('inbound-webhooks', fn (Request $request) => Limit::perMinute(
-            max(1, (int) config('integrations.inbound_webhooks.rate_limit_per_minute', 120))
+            max(1, Cfg::int('integrations.inbound_webhooks.rate_limit_per_minute', 120))
         )->by($request->ip().'|'.$request->route('provider')));
     }
 
@@ -94,7 +95,7 @@ class IntegrationsServiceProvider extends ServiceProvider
     protected function bindByMode(string $abstract, string $service, array $factories): void
     {
         $this->app->scoped($abstract, function () use ($service, $factories) {
-            $mode = (string) config("integrations.{$service}.mode", 'fake');
+            $mode = Cfg::string("integrations.{$service}.mode", 'fake');
 
             if (! isset($factories[$mode])) {
                 throw new InvalidArgumentException("integrations.{$service}.mode debe ser real o fake, no «{$mode}»");
@@ -102,5 +103,40 @@ class IntegrationsServiceProvider extends ServiceProvider
 
             return $factories[$mode]();
         });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function arrayConfig(string $key): array
+    {
+        /** @var array<string, mixed>|null $value */
+        $value = config($key);
+
+        return (array) $value;
+    }
+
+    /**
+     * @return array{url?: scalar|null, extra?: mixed, to_field?: scalar|null, body_field?: scalar|null, from?: scalar|null, from_field?: scalar|null, token?: scalar|null, auth_header?: scalar|null, auth_scheme?: scalar|null, id_path?: scalar|null}
+     */
+    private static function smsHttpConfig(): array
+    {
+        /** @var array{url?: scalar|null, extra?: mixed, to_field?: scalar|null, body_field?: scalar|null, from?: scalar|null, from_field?: scalar|null, token?: scalar|null, auth_header?: scalar|null, auth_scheme?: scalar|null, id_path?: scalar|null} $http */
+        $http = (array) config('integrations.sms.http');
+        /** @var scalar|null $from */
+        $from = config('integrations.sms.from');
+
+        return [...$http, 'from' => $from];
+    }
+
+    /**
+     * @return array{project_id?: scalar|null, endpoint: scalar|null, access_token?: scalar|null, credentials_path?: scalar|null, token_url?: scalar|null}
+     */
+    private static function fcmConfig(): array
+    {
+        /** @var array{project_id?: scalar|null, endpoint: scalar|null, access_token?: scalar|null, credentials_path?: scalar|null, token_url?: scalar|null} $fcm */
+        $fcm = (array) config('integrations.push.fcm');
+
+        return $fcm;
     }
 }

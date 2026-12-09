@@ -33,13 +33,19 @@ class TenantSubscriptionController extends Controller
     #[Response(404, 'El plan o el precio no existe o no está disponible (`code`: `plan_not_found`)', type: 'array{success: false, message: string, code: string, request_id: string}')]
     public function store(SubscribeRequest $request): JsonResponse
     {
+        /** @var string|null $currency */
+        $currency = $request->validated('currency');
+
+        /** @var string|null $paymentToken */
+        $paymentToken = $request->validated('payment_token');
+
         $subscription = $this->subscriptions->subscribe(
             $this->activeTenant($request),
             $this->actor($request),
-            (string) $request->validated('plan'),
-            $request->validated('currency'),
+            $request->string('plan')->toString(),
+            $currency,
             $request->billingInterval(),
-            $request->validated('payment_token'),
+            $paymentToken,
         );
 
         return $this->sendSuccess(new SubscriptionResource($subscription), 'Suscripción creada', 201);
@@ -47,11 +53,14 @@ class TenantSubscriptionController extends Controller
 
     public function preview(ChangePlanRequest $request): JsonResponse
     {
+        /** @var string|null $currency */
+        $currency = $request->validated('currency');
+
         $preview = $this->subscriptions->previewChange(
             $this->activeTenant($request),
             $this->actor($request),
-            (string) $request->validated('plan'),
-            $request->validated('currency'),
+            $request->string('plan')->toString(),
+            $currency,
             $request->billingInterval(),
         );
 
@@ -60,11 +69,14 @@ class TenantSubscriptionController extends Controller
 
     public function change(ChangePlanRequest $request): JsonResponse
     {
+        /** @var string|null $currency */
+        $currency = $request->validated('currency');
+
         $subscription = $this->subscriptions->changePlan(
             $this->activeTenant($request),
             $this->actor($request),
-            (string) $request->validated('plan'),
-            $request->validated('currency'),
+            $request->string('plan')->toString(),
+            $currency,
             $request->billingInterval(),
         );
 

@@ -15,8 +15,11 @@ class CreateMailSuppression extends CreateRecord
     /** Alta manual por el servicio (idempotente: lo manual no degrada una queja ya registrada). */
     protected function handleRecordCreation(array $data): Model
     {
+        /** @var scalar|null $email */
+        $email = $data['email'];
+
         return app(MailSuppressionServiceInterface::class)->suppress(
-            (string) $data['email'],
+            (string) $email,
             MailSuppression::REASON_MANUAL,
             'backoffice',
             ['by' => auth('web')->id()],

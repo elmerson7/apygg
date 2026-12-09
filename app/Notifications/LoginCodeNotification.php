@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Contracts\Mail\HasMailTemplate;
+use App\Helpers\Cfg;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -26,7 +27,9 @@ class LoginCodeNotification extends Notification implements HasMailTemplate, Sho
 
     public function __construct(protected string $code, protected int $expireMinutes)
     {
-        $this->onQueue(config('mail-system.queue', 'default'));
+        /** @var string|null $queue */
+        $queue = config('mail-system.queue', 'default');
+        $this->onQueue($queue);
     }
 
     /**
@@ -46,7 +49,7 @@ class LoginCodeNotification extends Notification implements HasMailTemplate, Sho
             ->line('**'.$this->code.'**')
             ->line(__('otp-login.mail.expires', ['minutes' => $this->expireMinutes]))
             ->line(__('otp-login.mail.ignore'))
-            ->salutation(__('otp-login.mail.salutation', ['app' => config('app.name')]));
+            ->salutation(__('otp-login.mail.salutation', ['app' => Cfg::string('app.name')]));
     }
 
     /**

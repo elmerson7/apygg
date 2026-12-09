@@ -37,12 +37,12 @@ final class ProductionConfigGuard
             $problems[] = 'APP_DEBUG=true: expone trazas y configuración (pon APP_DEBUG=false)';
         }
 
-        if (str_starts_with((string) $config->get('jwt.algo', 'HS256'), 'HS') && self::isWeak($config, (string) $config->get('jwt.secret'), 32)) {
+        if (str_starts_with(self::string($config, 'jwt.algo', 'HS256'), 'HS') && self::isWeak($config, self::string($config, 'jwt.secret'), 32)) {
             $problems[] = 'JWT_SECRET vacío, por defecto o con menos de 32 caracteres';
         }
 
-        $dbConnection = (string) $config->get('database.default');
-        $dbPassword = (string) $config->get("database.connections.{$dbConnection}.password", '');
+        $dbConnection = self::string($config, 'database.default');
+        $dbPassword = self::string($config, "database.connections.{$dbConnection}.password", '');
         if ($dbConnection !== 'sqlite' && self::isWeak($config, $dbPassword)) {
             $problems[] = 'DB_PASSWORD vacía o por defecto';
         }
@@ -53,21 +53,24 @@ final class ProductionConfigGuard
         }
 
         if ($config->get('scout.driver') === 'meilisearch'
-            && self::isWeak($config, (string) $config->get('scout.meilisearch.key'))) {
+            && self::isWeak($config, self::string($config, 'scout.meilisearch.key'))) {
             $problems[] = 'MEILISEARCH_KEY vacía o por defecto (masterKey)';
         }
 
         // Reverb solo cuenta si está configurado (secreto no vacío): el de .env.example firma los canales privados.
         foreach ((array) $config->get('reverb.apps.apps', []) as $app) {
-            $secret = is_array($app) ? (string) ($app['secret'] ?? '') : '';
+            /** @var scalar|null $appSecret */
+            $appSecret = is_array($app) ? ($app['secret'] ?? '') : '';
+            $secret = (string) $appSecret;
             if ($secret !== '' && self::isWeak($config, $secret, 16)) {
                 $problems[] = 'REVERB_APP_SECRET por defecto (el de .env.example) o con menos de 16 caracteres';
                 break;
             }
         }
 
-        if ((string) $config->get('sentry.dsn') !== '') {
+        if (self::string($config, 'sentry.dsn') !== '') {
             foreach (['traces_sample_rate' => 'SENTRY_TRACES_SAMPLE_RATE', 'profiles_sample_rate' => 'SENTRY_PROFILES_SAMPLE_RATE'] as $key => $env) {
+                /** @var scalar|null $rate */
                 $rate = $config->get("sentry.{$key}");
                 if ($rate !== null && (float) $rate >= 1.0) {
                     $problems[] = "{$env}=1.0 (100 %): baja la tasa (p. ej. 0.05) o déjala sin definir";
@@ -102,9 +105,18 @@ final class ProductionConfigGuard
         }
     }
 
+    /** Valor de config escalar (o null) leído como string. */
+    private static function string(Repository $config, string $key, string $default = ''): string
+    {
+        /** @var scalar|null $value */
+        $value = $config->get($key, $default);
+
+        return (string) $value;
+    }
+
     private static function isWeak(Repository $config, string $value, int $minLength = 1): bool
     {
-        $slug = strtolower((string) $config->get('app.slug', ''));
+        $slug = strtolower(self::string($config, 'app.slug', ''));
         // `<slug>-secret-seguro` es el REVERB_APP_SECRET de .env.example (make init lo renombra con el slug).
         $weak = [...self::WEAK_VALUES, $slug, $slug.'-secret-seguro'];
 

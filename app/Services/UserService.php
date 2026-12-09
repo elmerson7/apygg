@@ -17,12 +17,14 @@ use App\Models\Logs\ActivityLog;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Rules\UniquePhone;
 use App\Support\Listing\ListingQuery;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 /**
  * UserService
@@ -47,14 +49,15 @@ class UserService implements UserServiceInterface
     public function create(array $data, ?array $roleIds = null): User
     {
         // El email es único sin distinguir mayúsculas: `Admin@x.com` y `admin@x.com` son la misma cuenta.
-        $data['email'] = mb_strtolower(trim($data['email']));
+        $email = mb_strtolower(trim($this->scalarString($data['email'])));
+        $data['email'] = $email;
 
-        if (User::where('email', $data['email'])->exists()) {
-            throw BusinessLogicException::ruleViolation("El email '{$data['email']}' ya está en uso", 'EMAIL_IN_USE');
+        if (User::where('email', $email)->exists()) {
+            throw BusinessLogicException::ruleViolation("El email '{$email}' ya está en uso", 'EMAIL_IN_USE');
         }
 
         if (isset($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
+            $data['password'] = Hash::make($this->scalarString($data['password']));
         }
 
         // Generar name desde first_name y last_name, y separarlos para profile
@@ -69,7 +72,7 @@ class UserService implements UserServiceInterface
         }
 
         if (isset($profileData['first_name']) && isset($profileData['last_name'])) {
-            $data['name'] = trim($profileData['first_name'].' '.$profileData['last_name']);
+            $data['name'] = trim($this->scalarString($profileData['first_name']).' '.$this->scalarString($profileData['last_name']));
         } elseif (isset($profileData['first_name'])) {
             $data['name'] = $profileData['first_name'];
         }
@@ -131,24 +134,26 @@ class UserService implements UserServiceInterface
     {
         $user = $this->find($userId);
 
+        $email = null;
         if (isset($data['email'])) {
-            $data['email'] = mb_strtolower(trim($data['email']));
+            $email = mb_strtolower(trim($this->scalarString($data['email'])));
+            $data['email'] = $email;
         }
 
-        if (isset($data['email']) && $data['email'] !== $user->email) {
-            if (User::where('email', $data['email'])->where('id', '!=', $userId)->exists()) {
-                throw BusinessLogicException::ruleViolation("El email '{$data['email']}' ya está en uso", 'EMAIL_IN_USE');
+        if ($email !== null && $email !== $user->email) {
+            if (User::where('email', $email)->where('id', '!=', $userId)->exists()) {
+                throw BusinessLogicException::ruleViolation("El email '{$email}' ya está en uso", 'EMAIL_IN_USE');
             }
         }
 
-        $emailCambiado = isset($data['email']) && $data['email'] !== $user->email;
+        $emailCambiado = $email !== null && $email !== $user->email;
         $passwordCambiada = isset($data['password']);
         $emailAnterior = $user->email;
 
         $oldAttributes = $user->getAttributes();
 
         if (isset($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
+            $data['password'] = Hash::make($this->scalarString($data['password']));
         }
 
         unset($data['role_ids']);
@@ -165,7 +170,7 @@ class UserService implements UserServiceInterface
         }
 
         if (isset($profileData['first_name']) && isset($profileData['last_name'])) {
-            $data['name'] = trim($profileData['first_name'].' '.$profileData['last_name']);
+            $data['name'] = trim($this->scalarString($profileData['first_name']).' '.$this->scalarString($profileData['last_name']));
         } elseif (isset($profileData['first_name'])) {
             $data['name'] = $profileData['first_name'];
         }
@@ -232,11 +237,22 @@ class UserService implements UserServiceInterface
         DB::transaction(function () use ($user, $accountData, $profileData) {
             $profile = $user->profile ?? $user->profile()->create([]);
 
+            // El teléfono no tiene índice único (se compara normalizado): dos actualizaciones simultáneas
+            // podrían duplicarlo. Se serializa por teléfono con un lock de transacción y se recomprueba.
+            $phone = $profileData['phone'] ?? null;
+            if (is_string($phone) && trim($phone) !== '') {
+                DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['user_phone:'.UniquePhone::normalize($phone)]);
+
+                if (UniquePhone::isTaken($phone, $user->id)) {
+                    throw ValidationException::withMessages(['phone' => UniquePhone::MESSAGE]);
+                }
+            }
+
             // Sin `name` explícito, se deriva de nombre y apellidos
             if (! isset($accountData['name']) && (isset($profileData['first_name']) || isset($profileData['last_name']))) {
                 $first = $profileData['first_name'] ?? $profile->first_name;
                 $last = $profileData['last_name'] ?? $profile->last_name;
-                $derived = trim(($first ?? '').' '.($last ?? ''));
+                $derived = trim($this->scalarString($first ?? '').' '.$this->scalarString($last ?? ''));
                 if ($derived !== '') {
                     $accountData['name'] = $derived;
                 }
@@ -263,12 +279,14 @@ class UserService implements UserServiceInterface
      */
     protected function syncUserRoles(User $user, array $roleIds): void
     {
+        /** @var list<int> $existingRoles */
         $existingRoles = Role::whereIn('id', $roleIds)->pluck('id')->toArray();
         $invalidRoles = array_diff($roleIds, $existingRoles);
         if (! empty($invalidRoles)) {
             throw BusinessLogicException::ruleViolation('Los siguientes roles no existen: '.implode(', ', $invalidRoles), 'ROLES_NOT_FOUND');
         }
 
+        /** @var list<int> $previousRoleIds */
         $previousRoleIds = $user->roles()->select('roles.id')->pluck('id')->toArray();
         $user->syncRoles(array_map('intval', $roleIds));
 
@@ -317,7 +335,11 @@ class UserService implements UserServiceInterface
         foreach ($notificationKeys as $key) {
             unset($out[$key]);
         }
-        $out['notifications'] = array_replace_recursive($out['notifications'] ?? [], $atRoot);
+        $notifications = $out['notifications'] ?? [];
+        if (! is_array($notifications)) {
+            throw new \InvalidArgumentException('Las preferencias de notificaciones deben ser un array');
+        }
+        $out['notifications'] = array_replace_recursive($notifications, $atRoot);
 
         return $out;
     }
@@ -379,23 +401,25 @@ class UserService implements UserServiceInterface
      */
     public function list(array $filters = []): LengthAwarePaginator
     {
-        $perPage = min(max(1, (int) ($filters['per_page'] ?? 20)), 500);
-        $page = max(1, (int) ($filters['page'] ?? 1));
+        $rawPerPage = $filters['per_page'] ?? 20;
+        $rawPage = $filters['page'] ?? 1;
+        $perPage = min(max(1, is_scalar($rawPerPage) ? (int) $rawPerPage : 20), 500);
+        $page = max(1, is_scalar($rawPage) ? (int) $rawPage : 1);
         $search = $filters['search'] ?? null;
         $include = $filters['include'] ?? '';
         $role = $filters['role'] ?? null;
         $excludeRoles = $filters['exclude_roles'] ?? null;
         $sort = $filters['sort'] ?? 'created_at';
-        $order = strtolower($filters['order'] ?? 'desc');
+        $order = strtolower($this->scalarString($filters['order'] ?? 'desc'));
         $order = in_array($order, ['asc', 'desc']) ? $order : 'desc';
         $sortableColumns = ['name', 'email', 'username', 'identity_document', 'created_at', 'updated_at', 'email_verified_at'];
-        if (! in_array($sort, $sortableColumns)) {
+        if (! is_string($sort) || ! in_array($sort, $sortableColumns)) {
             $sort = 'created_at';
         }
 
         $relations = ['roles', 'profile'];
         if ($include !== '') {
-            $requested = array_map('trim', explode(',', $include));
+            $requested = array_map('trim', explode(',', $this->scalarString($include)));
             if (in_array('permissions', $requested, true)) {
                 $relations[] = 'permissions';
             }
@@ -404,18 +428,20 @@ class UserService implements UserServiceInterface
         $listing = ($filters['listing'] ?? null) instanceof ListingQuery ? $filters['listing'] : null;
         $query = User::with($relations);
 
-        if ($role && trim((string) $role) !== '') {
-            $query->whereHas('roles', fn ($q) => $q->where('roles.name', trim($role)));
+        $roleName = $role ? trim($this->scalarString($role)) : '';
+        if ($roleName !== '') {
+            $query->whereHas('roles', fn ($q) => $q->where('roles.name', $roleName));
         }
 
-        if ($excludeRoles && trim((string) $excludeRoles) !== '') {
-            $rolesToExclude = array_map('trim', explode(',', $excludeRoles));
+        $excludeRolesList = $excludeRoles ? $this->scalarString($excludeRoles) : '';
+        if (trim($excludeRolesList) !== '') {
+            $rolesToExclude = array_map('trim', explode(',', $excludeRolesList));
             $query->whereDoesntHave('roles', fn ($q) => $q->whereIn('roles.name', $rolesToExclude));
         }
 
         // Híbrido: Meilisearch (typo tolerance para nombre/email) + SQL ILIKE (substring para identity_document)
-        if ($search && trim($search) !== '') {
-            $searchTerm = trim($search);
+        $searchTerm = $search ? trim($this->scalarString($search)) : '';
+        if ($searchTerm !== '') {
             $searchPattern = '%'.$searchTerm.'%';
 
             $matchedIds = collect();
@@ -469,6 +495,7 @@ class UserService implements UserServiceInterface
     {
         $user = $this->find($userId);
 
+        /** @var list<int> $existingRoles */
         $existingRoles = Role::whereIn('id', $roleIds)->pluck('id')->toArray();
         $invalidRoles = array_diff($roleIds, $existingRoles);
         if (! empty($invalidRoles)) {
@@ -476,6 +503,7 @@ class UserService implements UserServiceInterface
         }
 
         return DB::transaction(function () use ($user, $userId, $roleIds) {
+            /** @var int|string|null $adminRoleId */
             $adminRoleId = Role::where('name', 'admin')->value('id');
             if ($adminRoleId !== null && ! in_array((int) $adminRoleId, array_map('intval', $roleIds), true)) {
                 $this->ensureNotLastAdmin($user);
@@ -492,6 +520,7 @@ class UserService implements UserServiceInterface
      */
     private function syncRolesAndFire(User $user, string $userId, array $roleIds): User
     {
+        /** @var list<int> $previousRoleIds */
         $previousRoleIds = $user->roles()->select('roles.id')->pluck('id')->toArray();
         $user->syncRoles(array_map('intval', $roleIds));
         $this->clearCache($userId);
@@ -569,6 +598,7 @@ class UserService implements UserServiceInterface
     public function assignPermissions(string $userId, array $permissionIds): User
     {
         $user = $this->find($userId);
+        /** @var list<int> $previousPermissionIds */
         $previousPermissionIds = $user->permissions()->select('permissions.id')->pluck('id')->toArray();
         $user->syncPermissions(array_map('intval', $permissionIds));
         $this->clearCache($userId);
@@ -623,11 +653,28 @@ class UserService implements UserServiceInterface
         return $user->activityLogs()->orderBy('created_at', 'desc')->paginate($perPage);
     }
 
+    /**
+     * Un valor de entrada que debe ser texto o escalar; un array u objeto es un error de programación
+     * (como lo era pasarlo a un parámetro `string`).
+     */
+    private function scalarString(mixed $value): string
+    {
+        if (is_string($value)) {
+            return $value;
+        }
+
+        if (is_scalar($value)) {
+            return (string) $value;
+        }
+
+        throw new \InvalidArgumentException('Se esperaba un valor de texto');
+    }
+
     private function meilisearchIsAvailable(): bool
     {
         try {
             $host = config('scout.meilisearch.host');
-            $ch = curl_init($host.'/health');
+            $ch = curl_init((is_string($host) ? $host : '').'/health');
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_TIMEOUT, 2);
             curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 1);

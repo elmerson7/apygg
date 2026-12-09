@@ -13,8 +13,11 @@ class OtpLoginCleanCommand extends Command
 
     public function handle(): int
     {
-        $limit = now()->subDays(max(0, (int) config('otp-login.retention_days', 1)));
+        /** @var int|string $retentionDays */
+        $retentionDays = config('otp-login.retention_days', 1);
+        $limit = now()->subDays(max(0, (int) $retentionDays));
 
+        /** @var int $deleted */
         $deleted = LoginOtp::query()
             ->where(fn ($q) => $q->where('expires_at', '<', $limit)->orWhere('consumed_at', '<', $limit))
             ->delete();

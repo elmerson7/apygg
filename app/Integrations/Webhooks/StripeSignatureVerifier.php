@@ -3,6 +3,7 @@
 namespace App\Integrations\Webhooks;
 
 use App\Contracts\InspectsWebhookSignatureInterface;
+use App\Helpers\Cfg;
 use Illuminate\Http\Request;
 
 /**
@@ -61,6 +62,6 @@ class StripeSignatureVerifier implements InspectsWebhookSignatureInterface
             return self::INVALID;
         }
 
-        return abs(time() - (int) $timestamp) > (int) config('services.stripe.webhook_tolerance', 300) ? self::EXPIRED : null;
+        return abs(time() - (int) $timestamp) > Cfg::int('services.stripe.webhook_tolerance', 300) ? self::EXPIRED : null;
     }
 }

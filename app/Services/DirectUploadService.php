@@ -7,6 +7,7 @@ use App\Contracts\FileServiceInterface;
 use App\Contracts\MultipartStorageInterface;
 use App\Exceptions\BusinessLogicException;
 use App\Exceptions\DirectUploadException;
+use App\Helpers\Cfg;
 use App\Models\File;
 use App\Models\FileMultipartUpload;
 use App\Models\FileUploadIntent;
@@ -58,6 +59,7 @@ class DirectUploadService implements DirectUploadServiceInterface
 
     public function create(User $user, array $data): array
     {
+        /** @var array{name: string, mime_type: string, size: int|string, is_public?: bool, category?: string, checksum_sha256?: string, description?: string|null} $data */
         $name = $this->cleanName((string) $data['name']);
         $mime = strtolower(trim((string) $data['mime_type']));
         $size = (int) $data['size'];
@@ -77,9 +79,9 @@ class DirectUploadService implements DirectUploadServiceInterface
         }
 
         $filename = strtolower((string) Str::ulid()).($extension !== '' ? ".{$extension}" : '');
-        $directory = (string) config("files.storage_paths.{$category}", config('files.storage_paths.default', 'uploads'));
+        $directory = Cfg::string("files.storage_paths.{$category}", Cfg::string('files.storage_paths.default', 'uploads'));
         $path = $this->files->tenantStoragePath($directory).'/'.$filename;
-        $expiresAt = now()->addMinutes(max(1, (int) config('files.direct_upload.intent_minutes', 30)));
+        $expiresAt = now()->addMinutes(max(1, Cfg::int('files.direct_upload.intent_minutes', 30)));
 
         // Reserva de cuota bajo el bloqueo del tenant; la URL se firma dentro para no dejar una reserva sin URL.
         return $this->files->withStorageQuota($size, function () use ($user, $adapter, $name, $filename, $path, $disk, $mime, $extension, $size, $checksum, $category, $data, $isPublic, $expiresAt) {
@@ -102,6 +104,7 @@ class DirectUploadService implements DirectUploadServiceInterface
 
     public function createMultipart(User $user, array $data): array
     {
+        /** @var array{name: string, mime_type: string, size: int|string, is_public?: bool, category?: string, checksum_sha256?: string, description?: string|null} $data */
         if (! (bool) config('files.multipart.enabled', true)) {
             throw DirectUploadException::multipartUnsupported('La subida por partes está desactivada.');
         }
@@ -125,9 +128,9 @@ class DirectUploadService implements DirectUploadServiceInterface
         [$partSize, $partsCount] = $this->partLayout($size);
 
         $filename = strtolower((string) Str::ulid()).($extension !== '' ? ".{$extension}" : '');
-        $directory = (string) config("files.storage_paths.{$category}", config('files.storage_paths.default', 'uploads'));
+        $directory = Cfg::string("files.storage_paths.{$category}", Cfg::string('files.storage_paths.default', 'uploads'));
         $path = $this->files->tenantStoragePath($directory).'/'.$filename;
-        $expiresAt = now()->addMinutes(max(1, (int) config('files.multipart.intent_minutes', 1440)));
+        $expiresAt = now()->addMinutes(max(1, Cfg::int('files.multipart.intent_minutes', 1440)));
 
         // Solo la reserva va bajo el bloqueo del tenant; la llamada al proveedor se hace después, fuera.
         $intent = $this->files->withStorageQuota($size, fn (): FileUploadIntent => FileUploadIntent::query()->create(
@@ -158,7 +161,7 @@ class DirectUploadService implements DirectUploadServiceInterface
         $multipart = $this->openMultipart($intent);
         $numbers = array_values(array_unique($partNumbers));
 
-        $max = max(1, (int) config('files.multipart.max_urls_per_request', 100));
+        $max = max(1, Cfg::int('files.multipart.max_urls_per_request', 100));
         if ($numbers === [] || count($numbers) > $max) {
             throw DirectUploadException::partMismatch("pide entre 1 y {$max} partes por petición");
         }
@@ -169,7 +172,7 @@ class DirectUploadService implements DirectUploadServiceInterface
             }
         }
 
-        $expiresAt = now()->addMinutes(max(1, (int) config('files.multipart.url_minutes', 60)));
+        $expiresAt = now()->addMinutes(max(1, Cfg::int('files.multipart.url_minutes', 60)));
         if ($expiresAt->greaterThan($intent->expires_at)) {
             $expiresAt = $intent->expires_at;
         }
@@ -316,18 +319,23 @@ class DirectUploadService implements DirectUploadServiceInterface
                             continue;
                         }
 
-                        $deleted += FileUploadIntent::query()->whereKey($intent->id)->forceDelete();
+                        /** @var int $forced */
+                        $forced = FileUploadIntent::query()->whereKey($intent->id)->forceDelete();
+                        $deleted += $forced;
                     }
                 });
 
             $this->sweepExpiredUploadKeys();
 
-            $retention = max(1, (int) config('files.direct_upload.retention_days', 7));
+            $retention = max(1, Cfg::int('files.direct_upload.retention_days', 7));
 
-            return $deleted + FileUploadIntent::query()
+            /** @var int $purged */
+            $purged = FileUploadIntent::query()
                 ->whereIn('status', [FileUploadIntent::STATUS_COMPLETED, FileUploadIntent::STATUS_ABORTED])
                 ->where('updated_at', '<', now()->subDays($retention))
                 ->forceDelete();
+
+            return $deleted + $purged;
         }, 'files: purgar intenciones de subida caducadas');
     }
 
@@ -367,7 +375,7 @@ class DirectUploadService implements DirectUploadServiceInterface
     private function multipartMaxBytes(string $mime): int
     {
         $perType = config('files.multipart.max_sizes_mb.'.$this->files->detectType($mime));
-        $mb = is_numeric($perType) ? (int) $perType : (int) config('files.multipart.max_size_mb', 5120);
+        $mb = is_numeric($perType) ? (int) $perType : Cfg::int('files.multipart.max_size_mb', 5120);
 
         return max(1, $mb) * self::MIB;
     }
@@ -381,17 +389,21 @@ class DirectUploadService implements DirectUploadServiceInterface
             throw BusinessLogicException::ruleViolation('Tipo de archivo no permitido.');
         }
 
-        $allowedMimes = array_unique(array_merge(...array_values((array) config('files.allowed_mimes', []))));
+        /** @var array<string, list<string>> $declaredMimes */
+        $declaredMimes = (array) config('files.allowed_mimes', []);
+        $allowedMimes = array_unique(array_merge(...array_values($declaredMimes)));
         if (! in_array($mime, $allowedMimes, true)) {
             throw BusinessLogicException::ruleViolation('Tipo de archivo no permitido.');
         }
 
-        $allowedExtensions = array_unique(array_merge(...array_values((array) config('files.allowed_extensions', []))));
+        /** @var array<string, list<string>> $declaredExtensions */
+        $declaredExtensions = (array) config('files.allowed_extensions', []);
+        $allowedExtensions = array_unique(array_merge(...array_values($declaredExtensions)));
         if (! in_array($client, $allowedExtensions, true)) {
             throw BusinessLogicException::ruleViolation('Extensión de archivo no permitida.');
         }
 
-        $max = $maxBytes ?? (int) config('files.max_sizes.'.$this->files->detectType($mime), config('files.max_sizes.default', 10 * 1024 * 1024));
+        $max = $maxBytes ?? Cfg::int('files.max_sizes.'.$this->files->detectType($mime), Cfg::int('files.max_sizes.default', 10 * 1024 * 1024));
         if ($size < 1 || $size > $max) {
             throw BusinessLogicException::ruleViolation('El archivo excede el tamaño máximo permitido.');
         }
@@ -541,6 +553,7 @@ class DirectUploadService implements DirectUploadServiceInterface
             LogService::warning('No se pudo fijar la visibilidad del objeto subido', ['path' => $path, 'error' => $e->getMessage()], 'files');
         }
 
+        /** @var int|string|null $retentionDays */
         $retentionDays = config("files.retention_policies.{$intent->category}");
 
         return File::query()->create([
@@ -690,8 +703,8 @@ class DirectUploadService implements DirectUploadServiceInterface
      */
     private function partLayout(int $size): array
     {
-        $maxParts = min(self::PARTS_HARD_MAX, max(1, (int) config('files.multipart.max_parts', self::PARTS_HARD_MAX)));
-        $base = max(self::PART_MIN_BYTES, (int) config('files.multipart.part_size_mb', 16) * self::MIB);
+        $maxParts = min(self::PARTS_HARD_MAX, max(1, Cfg::int('files.multipart.max_parts', self::PARTS_HARD_MAX)));
+        $base = max(self::PART_MIN_BYTES, Cfg::int('files.multipart.part_size_mb', 16) * self::MIB);
         $partSize = (int) (ceil(max($base, (int) ceil($size / $maxParts)) / self::MIB) * self::MIB);
 
         if ($partSize > self::PART_MAX_BYTES) {

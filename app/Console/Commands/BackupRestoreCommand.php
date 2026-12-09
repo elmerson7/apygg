@@ -116,6 +116,7 @@ class BackupRestoreCommand extends Command
         }
 
         // Buscar en backups locales
+        /** @var string $localPath */
         $localPath = config('backups.local_path');
         $localFile = "{$localPath}/{$input}";
         if (file_exists($localFile)) {
@@ -131,6 +132,7 @@ class BackupRestoreCommand extends Command
         }
 
         // Buscar en backups remotos
+        /** @var array{remote: array{enabled: bool, disk: string, path: string}} $config */
         $config = config('backups');
         if ($config['remote']['enabled']) {
             try {
@@ -151,7 +153,7 @@ class BackupRestoreCommand extends Command
     /**
      * Obtener información del backup
      *
-     * @return array<string, mixed>
+     * @return array{filename: string, size_mb: float, created_at_human: string, compressed: bool}
      */
     protected function getBackupInfo(string $backupPath): array
     {
@@ -159,7 +161,9 @@ class BackupRestoreCommand extends Command
         $isRemote = str_starts_with($backupPath, 's3://') || ! file_exists($backupPath);
 
         if ($isRemote) {
-            $disk = Storage::disk(config('backups.remote.disk'));
+            /** @var string $remoteDisk */
+            $remoteDisk = config('backups.remote.disk');
+            $disk = Storage::disk($remoteDisk);
             $size = $disk->size($backupPath);
             $lastModified = $disk->lastModified($backupPath);
             $createdAt = Carbon::createFromTimestamp($lastModified);

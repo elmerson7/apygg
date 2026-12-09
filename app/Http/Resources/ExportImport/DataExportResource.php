@@ -18,6 +18,7 @@ class DataExportResource extends BaseResource
     public function toArray(Request $request): array
     {
         /** @var DataExport $export */
+        /** @var DataExport $export */
         $export = $this->resource;
 
         return [

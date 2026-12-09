@@ -83,7 +83,7 @@ class MetricsService implements MetricsServiceInterface
         }
 
         ksort($perRoute);
-        $les = array_map(fn (float $b): string => $this->fmt($b), (array) config('metrics.buckets'));
+        $les = array_map(fn (float|int|string $b): string => $this->fmt((float) $b), $this->bucketBounds());
 
         foreach ($perRoute as $base => $counts) {
             [$method, $route] = array_pad(explode('|', (string) $base, 2), 2, '');
@@ -108,7 +108,10 @@ class MetricsService implements MetricsServiceInterface
         $out[] = "# HELP {$ns}_queue_size Trabajos pendientes en la cola.";
         $out[] = "# TYPE {$ns}_queue_size gauge";
 
-        foreach ((array) config('metrics.queues', ['default']) as $queue) {
+        /** @var list<int|string> $queues */
+        $queues = (array) config('metrics.queues', ['default']);
+
+        foreach ($queues as $queue) {
             try {
                 $size = Queue::size((string) $queue);
             } catch (Throwable) {
@@ -143,8 +146,12 @@ class MetricsService implements MetricsServiceInterface
             $up = 1;
 
             if (DB::connection()->getDriverName() === 'pgsql') {
-                $connections = (int) (DB::selectOne('select numbackends from pg_stat_database where datname = current_database()')->numbackends ?? 0);
-                $max = (int) (DB::selectOne("select setting from pg_settings where name = 'max_connections'")->setting ?? 0);
+                /** @var \stdClass|null $dbRow */
+                $dbRow = DB::selectOne('select numbackends from pg_stat_database where datname = current_database()');
+                $connections = (int) ($dbRow->numbackends ?? 0);
+                /** @var \stdClass|null $maxRow */
+                $maxRow = DB::selectOne("select setting from pg_settings where name = 'max_connections'");
+                $max = (int) ($maxRow->setting ?? 0);
             }
         } catch (Throwable) {
             // up = 0
@@ -167,13 +174,24 @@ class MetricsService implements MetricsServiceInterface
     /** Cubo (le) más pequeño que contiene la latencia; `+Inf` si supera todos. */
     private function bucketFor(float $seconds): string
     {
-        foreach ((array) config('metrics.buckets') as $bound) {
+        foreach ($this->bucketBounds() as $bound) {
             if ($seconds <= (float) $bound) {
                 return $this->fmt((float) $bound);
             }
         }
 
         return '+Inf';
+    }
+
+    /**
+     * @return list<float|int|string>
+     */
+    private function bucketBounds(): array
+    {
+        /** @var list<float|int|string> $bounds */
+        $bounds = (array) config('metrics.buckets');
+
+        return $bounds;
     }
 
     private function method(string $method): string
@@ -195,16 +213,25 @@ class MetricsService implements MetricsServiceInterface
 
     private function key(string $name): string
     {
-        return (string) config('metrics.key_prefix').$name;
+        /** @var string|null $prefix */
+        $prefix = config('metrics.key_prefix');
+
+        return (string) $prefix.$name;
     }
 
     private function connection(): string
     {
-        return (string) config('metrics.redis_connection', 'default');
+        /** @var string|null $connection */
+        $connection = config('metrics.redis_connection', 'default');
+
+        return (string) $connection;
     }
 
     private function ns(): string
     {
-        return preg_replace('/[^a-zA-Z0-9_]/', '_', (string) config('metrics.namespace', 'app')) ?: 'app';
+        /** @var string|null $namespace */
+        $namespace = config('metrics.namespace', 'app');
+
+        return preg_replace('/[^a-zA-Z0-9_]/', '_', (string) $namespace) ?: 'app';
     }
 }

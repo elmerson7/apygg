@@ -41,9 +41,13 @@ class Feature
      */
     public static function description(string $feature): ?string
     {
+        /** @var array<string, mixed> $config */
         $config = config("features.{$feature}", []);
 
-        return $config['description'] ?? null;
+        /** @var string|null $description */
+        $description = $config['description'] ?? null;
+
+        return $description;
     }
 
     /**

@@ -82,14 +82,20 @@ abstract class AbstractHttpProvider implements LlmProvider
      */
     protected function buildPayload(array $messages, array $options): array
     {
+        $extra = $options['extra'] ?? [];
+        if (! is_array($extra)) {
+            throw new \InvalidArgumentException('Las opciones extra del LLM deben ser un array');
+        }
+
         $payload = array_merge([
             'model' => $this->model,
             'messages' => $messages,
-        ], $this->defaultOptions(), $options['extra'] ?? []);
+        ], $this->defaultOptions(), $extra);
 
         foreach (['temperature', 'max_tokens'] as $key) {
             if (array_key_exists($key, $options) && $options[$key] !== null) {
-                $payload[$key] = $key === 'temperature' ? (float) $options[$key] : (int) $options[$key];
+                $option = is_scalar($options[$key]) ? $options[$key] : 0;
+                $payload[$key] = $key === 'temperature' ? (float) $option : (int) $option;
             }
         }
 
@@ -108,7 +114,7 @@ abstract class AbstractHttpProvider implements LlmProvider
     {
         $payload = $this->buildPayload($messages, $options);
 
-        $response = $this->send(fn () => Http::timeout((int) ($options['timeout'] ?? 60))
+        $response = $this->send(fn () => Http::timeout($this->intOf($options['timeout'] ?? 60))
             ->withHeaders($this->headers())
             ->post($this->endpoint('chat/completions'), $payload));
 
@@ -119,14 +125,18 @@ abstract class AbstractHttpProvider implements LlmProvider
             );
         }
 
-        $data = $response->json();
-        $message = $data['choices'][0]['message'] ?? null;
+        $json = $response->json();
+        /** @var array<string, mixed> $data */
+        $data = is_array($json) ? $json : [];
+        $choices = $data['choices'] ?? null;
+        $choice = is_array($choices) && is_array($choices[0] ?? null) ? $choices[0] : [];
+        $message = $choice['message'] ?? null;
 
         if (! is_array($message)) {
             throw new LlmProviderException('El proveedor LLM no devolvió ningún mensaje');
         }
 
-        $content = (string) ($message['content'] ?? '');
+        $content = $this->textOf($message['content'] ?? '');
 
         // Algunos modelos de razonamiento consumen todo el límite de tokens en
         // el razonamiento y devuelven contenido vacío: se trata como fallo para
@@ -135,17 +145,20 @@ abstract class AbstractHttpProvider implements LlmProvider
             throw new LlmProviderException('El proveedor LLM devolvió contenido vacío (el razonamiento consumió los tokens)');
         }
 
-        $usage = $data['usage'] ?? [];
+        $usage = is_array($data['usage'] ?? null) ? $data['usage'] : [];
+        /** @var array<int, array<string, mixed>>|null $toolCalls */
+        $toolCalls = $message['tool_calls'] ?? null;
+        $finishReason = $choice['finish_reason'] ?? null;
 
         return new LlmResponse(
             content: $content,
-            model: (string) ($data['model'] ?? $this->model),
-            promptTokens: (int) ($usage['prompt_tokens'] ?? 0),
-            completionTokens: (int) ($usage['completion_tokens'] ?? 0),
+            model: $this->textOf($data['model'] ?? $this->model),
+            promptTokens: $this->intOf($usage['prompt_tokens'] ?? 0),
+            completionTokens: $this->intOf($usage['completion_tokens'] ?? 0),
             success: true,
-            toolCalls: $message['tool_calls'] ?? null,
-            finishReason: $data['choices'][0]['finish_reason'] ?? null,
-            raw: is_array($data) ? $data : [],
+            toolCalls: is_array($toolCalls) ? $toolCalls : null,
+            finishReason: is_string($finishReason) ? $finishReason : null,
+            raw: $data,
         );
     }
 
@@ -157,7 +170,7 @@ abstract class AbstractHttpProvider implements LlmProvider
         // pelo): así el stream respeta timeouts, se puede fakear en tests y un
         // fallo levanta excepción para que el gateway pruebe el fallback.
         $response = $this->send(fn () => Http::withOptions(['stream' => true])
-            ->timeout((int) ($options['timeout'] ?? 60))
+            ->timeout($this->intOf($options['timeout'] ?? 60))
             ->withHeaders($this->headers())
             ->post($this->endpoint('chat/completions'), $payload));
 
@@ -212,7 +225,10 @@ abstract class AbstractHttpProvider implements LlmProvider
         }
 
         $json = json_decode(substr($line, 6), true);
-        $delta = is_array($json) ? ($json['choices'][0]['delta']['content'] ?? '') : '';
+        $choices = is_array($json) ? ($json['choices'] ?? null) : null;
+        $choice = is_array($choices) ? ($choices[0] ?? null) : null;
+        $deltaNode = is_array($choice) ? ($choice['delta'] ?? null) : null;
+        $delta = is_array($deltaNode) ? ($deltaNode['content'] ?? '') : '';
 
         if (is_string($delta) && $delta !== '') {
             $onChunk($delta);
@@ -221,12 +237,18 @@ abstract class AbstractHttpProvider implements LlmProvider
 
     public function embed(string $text, array $options = []): ?array
     {
+        $extra = $options['extra'] ?? [];
+        if (! is_array($extra)) {
+            throw new \InvalidArgumentException('Las opciones extra del LLM deben ser un array');
+        }
+
+        /** @var array<string, mixed> $payload */
         $payload = array_merge([
             'model' => $options['model'] ?? $this->model,
             'input' => $text,
-        ], $options['extra'] ?? []);
+        ], $extra);
 
-        $response = $this->send(fn () => Http::timeout((int) ($options['timeout'] ?? 30))
+        $response = $this->send(fn () => Http::timeout($this->intOf($options['timeout'] ?? 30))
             ->withHeaders($this->headers())
             ->post($this->endpoint('embeddings'), $payload));
 
@@ -234,6 +256,19 @@ abstract class AbstractHttpProvider implements LlmProvider
             return null;
         }
 
-        return $response->json('data.0.embedding');
+        /** @var array<int, float>|null $embedding */
+        $embedding = $response->json('data.0.embedding');
+
+        return $embedding;
+    }
+
+    private function intOf(mixed $value): int
+    {
+        return is_scalar($value) ? (int) $value : 0;
+    }
+
+    private function textOf(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 }

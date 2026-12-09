@@ -25,7 +25,7 @@ class FcmPushTransport implements PushTransportInterface
     private const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
     /**
-     * @param  array<string, mixed>  $config  `integrations.push.fcm`
+     * @param  array{project_id?: scalar|null, endpoint: scalar|null, access_token?: scalar|null, credentials_path?: scalar|null, token_url?: scalar|null}  $config  `integrations.push.fcm`
      */
     public function __construct(private readonly array $config) {}
 
@@ -80,13 +80,14 @@ class FcmPushTransport implements PushTransportInterface
             throw new PermanentIntegrationError('FCM_CREDENTIALS_PATH no apunta a una cuenta de servicio', 'push');
         }
 
-        /** @var array<string, mixed>|null $credentials */
+        /** @var array{client_email?: scalar|null, private_key?: scalar|null}|null $credentials */
         $credentials = json_decode((string) file_get_contents($path), true);
 
         if (! is_array($credentials) || empty($credentials['client_email']) || empty($credentials['private_key'])) {
             throw new PermanentIntegrationError('La cuenta de servicio de FCM no es válida', 'push');
         }
 
+        /** @var array{client_email: scalar, private_key: scalar} $credentials */
         $key = 'push:fcm:token:'.sha1((string) $credentials['client_email']);
 
         $cached = Cache::get($key);
@@ -116,13 +117,16 @@ class FcmPushTransport implements PushTransportInterface
             throw new InvalidOutputError('Google OAuth no devolvió un token de acceso', 'push');
         }
 
-        Cache::put($key, $token, max(60, (int) $response->json('expires_in', 3600) - 120));
+        /** @var int|string $expiresIn */
+        $expiresIn = $response->json('expires_in', 3600);
+
+        Cache::put($key, $token, max(60, (int) $expiresIn - 120));
 
         return $token;
     }
 
     /**
-     * @param  array<string, mixed>  $credentials
+     * @param  array{client_email: scalar, private_key: scalar}  $credentials
      */
     private function signedJwt(array $credentials, string $audience): string
     {

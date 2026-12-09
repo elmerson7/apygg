@@ -128,6 +128,16 @@ test('GET /plans cumple el contrato', function () {
     $this->assertMatchesOpenApi($this->asHeaders([])->getJson('/plans')->assertOk());
 });
 
+test('GET /plans serializa limits como objeto {} cuando un plan no tiene límites', function () {
+    $codigo = (string) Plan::query()->value('code');
+    config(["plans.plans.{$codigo}.limits" => []]);
+
+    $response = $this->asHeaders([])->getJson('/plans')->assertOk();
+
+    expect($response->getContent())->toContain('"limits":{}')->not->toContain('"limits":[]');
+    $this->assertMatchesOpenApi($response);
+});
+
 test('POST /tenant/billing/subscription con un plan inexistente cumple el contrato de error 404', function () {
     $inexistente = bcLlamar($this, 'POST', '/tenant/billing/subscription', ['plan' => 'nope', 'interval' => 'month'])->assertNotFound();
     $this->assertMatchesOpenApi($inexistente);

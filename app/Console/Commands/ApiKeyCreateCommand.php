@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Console\Concerns\ReadsTypedInput;
 use App\Contracts\ApiKeyServiceInterface;
+use App\Models\ApiKey;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
@@ -108,6 +109,7 @@ class ApiKeyCreateCommand extends Command
 
             $this->info('API key created successfully!');
             $this->line('Name: '.$name);
+            /** @var array{key: string, api_key: ApiKey} $result */
             $this->line('Key: '.$result['key']); // The full key with prefix
             $this->line('ID: '.$result['api_key']->id);
             $this->line('User: '.$user->name.' ('.$user->email.')');

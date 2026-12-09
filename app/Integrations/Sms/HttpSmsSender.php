@@ -18,7 +18,7 @@ use App\Integrations\IntegrationHttp;
 class HttpSmsSender implements SmsSenderInterface
 {
     /**
-     * @param  array<string, mixed>  $config  `integrations.sms.http` + `from`
+     * @param  array{url?: scalar|null, extra?: mixed, to_field?: scalar|null, body_field?: scalar|null, from?: scalar|null, from_field?: scalar|null, token?: scalar|null, auth_header?: scalar|null, auth_scheme?: scalar|null, id_path?: scalar|null}  $config  `integrations.sms.http` + `from`
      */
     public function __construct(private readonly array $config) {}
 

@@ -22,6 +22,7 @@ class CreateBlacklist extends CreateRecord
     /** Bloquear corta también las sesiones vivas (JWT y API keys): lo hace el servicio. */
     protected function handleRecordCreation(array $data): Model
     {
+        /** @var int|null $addedBy */
         $addedBy = $data['added_by'] ?? null;
         unset($data['added_by']);
 

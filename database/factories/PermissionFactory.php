@@ -18,6 +18,7 @@ class PermissionFactory extends Factory
     public function definition(): array
     {
         $resource = fake()->word();
+        /** @var string $action */
         $action = fake()->randomElement(['create', 'read', 'update', 'delete', 'manage']);
         $name = "{$resource}.{$action}";
 

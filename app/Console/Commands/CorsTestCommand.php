@@ -35,10 +35,15 @@ class CorsTestCommand extends Command
         $this->newLine();
 
         // Obtener configuración
+        /** @var list<string> $allowedOrigins */
         $allowedOrigins = config('cors.allowed_origins', []);
+        /** @var list<string> $allowedMethods */
         $allowedMethods = config('cors.allowed_methods', []);
+        /** @var list<string> $allowedHeaders */
         $allowedHeaders = config('cors.allowed_headers', []);
+        /** @var list<string> $exposedHeaders */
         $exposedHeaders = config('cors.exposed_headers', []);
+        /** @var int|string $maxAge */
         $maxAge = config('cors.max_age', 3600);
         $supportsCredentials = config('cors.supports_credentials', true);
 
@@ -91,6 +96,7 @@ class CorsTestCommand extends Command
         $checks = [];
 
         // Verificar si hay wildcard en producción
+        /** @var string $env */
         $env = config('app.env', 'local');
         $hasWildcard = in_array('*', $allowedOrigins);
 

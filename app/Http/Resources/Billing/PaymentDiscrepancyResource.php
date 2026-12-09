@@ -16,6 +16,7 @@ class PaymentDiscrepancyResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var PaymentDiscrepancy $d */
         $d = $this->resource;
 
         return [

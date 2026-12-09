@@ -45,6 +45,7 @@ class BackupRestoreRemoteCommand extends Command
      */
     public function handle(BackupServiceInterface $backupService): int
     {
+        /** @var array{remote: array{enabled?: bool, disk: string, path: string}} $config */
         $config = config('backups');
 
         if (! ($config['remote']['enabled'] ?? false)) {

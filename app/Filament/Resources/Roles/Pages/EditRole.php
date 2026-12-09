@@ -44,14 +44,16 @@ class EditRole extends EditRecord
             Gate::authorize('update', $record);
 
             $service = app(RoleServiceInterface::class);
-            $submitted = array_key_exists('permission_ids', $data) ? array_map('intval', $data['permission_ids'] ?? []) : null;
+            /** @var list<int|string> $submittedIds */
+            $submittedIds = $data['permission_ids'] ?? [];
+            $submitted = array_key_exists('permission_ids', $data) ? array_map('intval', $submittedIds) : null;
             unset($data['permission_ids']);
 
             $permissionIds = null;
             if ($submitted !== null) {
                 Gate::authorize('assignPermission', $record);
 
-                $current = $record->permissions()->pluck('permissions.id')->map(fn ($id): int => (int) $id)->all();
+                $current = array_map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0, $record->permissions()->pluck('permissions.id')->all());
                 $service->assertCanGrantPermissions(auth('web')->user() ?? new User, array_values(array_diff($submitted, $current)));
 
                 $locked = array_filter($current, fn (int $id): bool => ! RoleForm::actorCanGrant($id));

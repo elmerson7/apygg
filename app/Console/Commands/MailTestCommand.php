@@ -59,9 +59,12 @@ class MailTestCommand extends Command
             ['Modo', $this->option('queue') ? 'encolado' : 'síncrono'],
         ]);
 
+        /** @var scalar|null $appName */
+        $appName = config('app.name');
+
         $sent = $mail->send(
             to: $email,
-            subject: 'Correo de prueba — '.config('app.name'),
+            subject: 'Correo de prueba — '.$appName,
             view: 'emails.test',
             data: [
                 'app_name' => config('app.name'),

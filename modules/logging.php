@@ -48,6 +48,7 @@ return [
         'docs/logging.md',
         'docs/sentry-configuration.md',
         'routes/api/logs.php',
+        'tests/Feature/Security/DeteccionVariasIpsTest.php',
         'tests/Unit/Logging/ActivityLoggerTest.php',
         'tests/Unit/Logging/ApiLoggerTest.php',
         'tests/Unit/Logging/LogsJsonProduccionTest.php',

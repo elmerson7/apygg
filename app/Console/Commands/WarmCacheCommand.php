@@ -103,7 +103,7 @@ class WarmCacheCommand extends Command
             // Pre-cargar todos los roles usando el servicio (respeta su lógica de cache)
             $roles = Role::all();
             foreach ($roles as $role) {
-                $roleService->find((string) $role->getKey());
+                $roleService->find((string) $role->id);
                 $count++;
             }
 
@@ -121,13 +121,14 @@ class WarmCacheCommand extends Command
             // Pre-cargar todos los permisos usando el servicio
             $permissions = Permission::all();
             foreach ($permissions as $permission) {
-                $permissionService->find((string) $permission->getKey());
+                $permissionService->find((string) $permission->id);
                 $count++;
             }
 
             // Pre-cargar permisos por recurso usando el servicio
             $resources = Permission::distinct()->pluck('resource');
             foreach ($resources as $resource) {
+                /** @var string $resource */
                 $permissionService->getByResource($resource);
                 $count++;
             }

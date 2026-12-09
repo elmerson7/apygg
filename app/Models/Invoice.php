@@ -55,7 +55,9 @@ class Invoice extends Model
     protected static function booted(): void
     {
         static::updating(function (Invoice $invoice): void {
-            $original = InvoiceStatus::from((string) $invoice->getRawOriginal('status'));
+            /** @var string|null $originalStatus */
+            $originalStatus = $invoice->getRawOriginal('status');
+            $original = InvoiceStatus::from((string) $originalStatus);
 
             if ($original === InvoiceStatus::Draft) {
                 return;

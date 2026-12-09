@@ -40,12 +40,12 @@ class OtpLoginService implements OtpLoginServiceInterface
 
         $destination = $this->normalize($channel, $destination);
         $hash = $this->destinationHash($channel, $destination);
-        $window = max(1, (int) config('otp-login.send_window_minutes', 15)) * 60;
+        $window = max(1, $this->configInt('otp-login.send_window_minutes', 15)) * 60;
 
-        $this->hitOrFail('otp:send:dest:'.$hash, (int) config('otp-login.send_per_destination', 3), $window);
-        $this->hitOrFail('otp:send:ip:'.($ipAddress ?? 'unknown'), (int) config('otp-login.send_per_ip', 10), $window);
+        $this->hitOrFail('otp:send:dest:'.$hash, $this->configInt('otp-login.send_per_destination', 3), $window);
+        $this->hitOrFail('otp:send:ip:'.($ipAddress ?? 'unknown'), $this->configInt('otp-login.send_per_ip', 10), $window);
 
-        $ttl = max(1, (int) config('otp-login.ttl_minutes', 10));
+        $ttl = max(1, $this->configInt('otp-login.ttl_minutes', 10));
         $user = $this->findUser($channel, $destination);
 
         if ($user === null || $this->isBlocked($user)) {
@@ -88,12 +88,12 @@ class OtpLoginService implements OtpLoginServiceInterface
 
         $destination = $this->normalize($channel, $destination);
         $hash = $this->destinationHash($channel, $destination);
-        $window = max(1, (int) config('otp-login.verify_window_minutes', 15)) * 60;
+        $window = max(1, $this->configInt('otp-login.verify_window_minutes', 15)) * 60;
         $destKey = 'otp:fail:dest:'.$hash;
         $ipKey = 'otp:fail:ip:'.($ipAddress ?? 'unknown');
 
         foreach ([[$destKey, 'verify_failures_per_destination', 10], [$ipKey, 'verify_failures_per_ip', 20]] as [$key, $option, $default]) {
-            if (RateLimiter::tooManyAttempts($key, max(1, (int) config('otp-login.'.$option, $default)))) {
+            if (RateLimiter::tooManyAttempts($key, max(1, $this->configInt('otp-login.'.$option, $default)))) {
                 throw OtpLoginException::rateLimited(RateLimiter::availableIn($key));
             }
         }
@@ -178,7 +178,7 @@ class OtpLoginService implements OtpLoginServiceInterface
                 return false;
             }
 
-            $max = max(1, (int) config('otp-login.max_attempts', 5));
+            $max = max(1, $this->configInt('otp-login.max_attempts', 5));
 
             if ($otp->attempts >= $max) {
                 $otp->forceFill(['consumed_at' => now()])->save();
@@ -250,7 +250,7 @@ class OtpLoginService implements OtpLoginServiceInterface
 
     private function destinationHash(string $channel, string $destination): string
     {
-        return hash_hmac('sha256', $channel.'|'.$destination, (string) config('app.key'));
+        return hash_hmac('sha256', $channel.'|'.$destination, $this->configString('app.key'));
     }
 
     /**
@@ -277,7 +277,7 @@ class OtpLoginService implements OtpLoginServiceInterface
 
     private function newCode(): string
     {
-        $length = max(6, (int) config('otp-login.length', 6));
+        $length = max(6, $this->configInt('otp-login.length', 6));
         $code = '';
 
         for ($i = 0; $i < $length; $i++) {
@@ -296,5 +296,21 @@ class OtpLoginService implements OtpLoginServiceInterface
         }
 
         $user->notify(new LoginCodeNotification($code, $ttl));
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
+    }
+
+    private function configString(string $key, string $default = ''): string
+    {
+        /** @var string|null $value */
+        $value = config($key, $default);
+
+        return (string) $value;
     }
 }

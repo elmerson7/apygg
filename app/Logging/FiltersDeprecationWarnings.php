@@ -44,6 +44,7 @@ trait FiltersDeprecationWarnings
      */
     protected function filterPatterns(): array
     {
+        /** @var array<int, string>|null $configured */
         $configured = config('logging.deprecation_filter.patterns');
 
         return is_array($configured) && ! empty($configured)

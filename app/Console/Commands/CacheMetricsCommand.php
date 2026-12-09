@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 
 /**
  * @phpstan-type Recommendation array{priority: string, category: string, title: string, description: string, actions?: list<string>}
+ * @phpstan-type Metrics array{driver: scalar|null, prefix: scalar|null, hit_rate: float|int, memory_used: string, keys_count: int|string, tags_count: int|string}
  */
 class CacheMetricsCommand extends Command
 {
@@ -40,9 +41,10 @@ class CacheMetricsCommand extends Command
             return Command::SUCCESS;
         }
 
+        /** @var Metrics $metrics */
         $metrics = CacheService::getAllMetrics();
         $threshold = (float) $this->option('alert-threshold');
-        $hitRate = $metrics['hit_rate'] ?? 0;
+        $hitRate = (float) $metrics['hit_rate'];
 
         // Generar recomendaciones
         $recommendations = $this->generateRecommendations($metrics, $hitRate);
@@ -78,7 +80,7 @@ class CacheMetricsCommand extends Command
     /**
      * Mostrar métricas en formato legible
      *
-     * @param  array<string, mixed>  $metrics
+     * @param  Metrics  $metrics
      */
     protected function displayMetrics(array $metrics): void
     {
@@ -86,7 +88,7 @@ class CacheMetricsCommand extends Command
         $this->info('📊 Métricas de Caché');
         $this->line('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
-        $hitRate = $metrics['hit_rate'] ?? 0;
+        $hitRate = $metrics['hit_rate'];
         $hitRateColor = $hitRate >= 70 ? 'green' : ($hitRate >= 50 ? 'yellow' : 'red');
 
         $this->line("Driver: <fg=cyan>{$metrics['driver']}</>");
@@ -131,7 +133,7 @@ class CacheMetricsCommand extends Command
     /**
      * Generar recomendaciones de optimización
      *
-     * @param  array<string, mixed>  $metrics
+     * @param  Metrics  $metrics
      * @return list<Recommendation>
      */
     protected function generateRecommendations(array $metrics, float $hitRate): array
@@ -167,7 +169,7 @@ class CacheMetricsCommand extends Command
         }
 
         // Recomendaciones basadas en memoria
-        $memoryUsed = $metrics['memory_used'] ?? '0MB';
+        $memoryUsed = $metrics['memory_used'];
         $memoryMB = $this->parseMemoryToMB($memoryUsed);
 
         if ($memoryMB > 500) {
@@ -186,7 +188,7 @@ class CacheMetricsCommand extends Command
         }
 
         // Recomendaciones basadas en número de keys
-        $keysCount = $metrics['keys_count'] ?? 0;
+        $keysCount = $metrics['keys_count'];
 
         if ($keysCount > 10000) {
             $recommendations[] = [

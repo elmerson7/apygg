@@ -18,7 +18,9 @@ class SentryTestCommand extends Command
         $this->info('Testing Sentry configuration...');
         $this->newLine();
 
+        /** @var string|null $dsn */
         $dsn = config('sentry.dsn');
+        /** @var scalar|null $environment */
         $environment = config('sentry.environment', config('app.env', 'local'));
 
         if (empty($dsn)) {

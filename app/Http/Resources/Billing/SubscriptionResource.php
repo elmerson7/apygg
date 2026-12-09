@@ -16,6 +16,7 @@ class SubscriptionResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var Subscription $s */
         $s = $this->resource;
 
         return [

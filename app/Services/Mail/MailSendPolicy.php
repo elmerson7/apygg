@@ -33,7 +33,7 @@ class MailSendPolicy implements MailSendPolicyInterface
             return "Plantilla pausada ({$templateKey})";
         }
 
-        $dailyLimit = (int) MailSetting::getValue(MailSetting::KEY_DAILY_LIMIT, 0);
+        $dailyLimit = (int) (is_scalar($rawLimit = MailSetting::getValue(MailSetting::KEY_DAILY_LIMIT, 0)) ? $rawLimit : 0);
 
         if ($dailyLimit > 0 && MailLog::sentToday() >= $dailyLimit) {
             return "Límite diario alcanzado ({$dailyLimit})";
@@ -81,7 +81,7 @@ class MailSendPolicy implements MailSendPolicyInterface
         $domain = substr(strrchr($email, '@') ?: '', 1);
 
         foreach ((array) config('mail-system.reserved_domains', []) as $reserved) {
-            $reserved = mb_strtolower((string) $reserved);
+            $reserved = mb_strtolower(is_scalar($reserved) ? (string) $reserved : '');
 
             if ($reserved === '') {
                 continue;

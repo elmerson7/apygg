@@ -43,7 +43,9 @@ class DatabaseSchemaDumpCommand extends Command
      */
     public function handle(): int
     {
+        /** @var string $connectionName */
         $connectionName = config('database.default');
+        /** @var array{driver?: string, database: string, username: string, password: string, host?: string, port?: string|int} $connection */
         $connection = config("database.connections.{$connectionName}");
 
         if (($connection['driver'] ?? null) !== 'pgsql') {

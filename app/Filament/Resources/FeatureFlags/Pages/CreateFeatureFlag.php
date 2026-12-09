@@ -17,7 +17,9 @@ class CreateFeatureFlag extends CreateRecord
     /** Escribe por el servicio (valida que la flag esté declarada y refresca la caché de definiciones). */
     protected function handleRecordCreation(array $data): Model
     {
-        $key = (string) $data['key'];
+        /** @var scalar|null $rawKey */
+        $rawKey = $data['key'];
+        $key = (string) $rawKey;
         unset($data['key']);
 
         $done = Failure::guard(fn (): array => app(FeatureFlagServiceInterface::class)->setFlag($key, $data));

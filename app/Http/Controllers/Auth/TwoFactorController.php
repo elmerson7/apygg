@@ -36,6 +36,7 @@ class TwoFactorController extends Controller
             $request->ip()
         );
 
+        /** @var array{user: User, tokens: array{access_token: string, refresh_token: string}} $result */
         return $this->sendSuccess(new AuthResource([
             'user' => $result['user'],
             'access_token' => $result['tokens']['access_token'],

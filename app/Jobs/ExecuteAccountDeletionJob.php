@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\AccountDeletionServiceInterface;
+use App\Helpers\Cfg;
 use Throwable;
 
 /**
@@ -16,7 +17,7 @@ class ExecuteAccountDeletionJob extends Job
     {
         parent::__construct();
         $this->timeout = 300;
-        $this->onQueue((string) config('privacy.export.queue', 'default'));
+        $this->onQueue(Cfg::string('privacy.export.queue', 'default'));
     }
 
     public function process(AccountDeletionServiceInterface $deletions): void

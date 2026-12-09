@@ -18,6 +18,7 @@ class BillingAccountResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var BillingAccount $a */
         $a = $this->resource;
 
         return [

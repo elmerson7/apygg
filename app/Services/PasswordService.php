@@ -28,7 +28,7 @@ class PasswordService implements PasswordServiceInterface
 
     public function __construct(private readonly ApiKeyServiceInterface $apiKeys)
     {
-        $this->tokenExpirationMinutes = (int) config('auth.passwords.users.expire', 60);
+        $this->tokenExpirationMinutes = $this->configInt('auth.passwords.users.expire', 60);
     }
 
     /**
@@ -244,5 +244,13 @@ class PasswordService implements PasswordServiceInterface
     public function getTokenExpirationMinutes(): int
     {
         return $this->tokenExpirationMinutes;
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

@@ -16,6 +16,7 @@ use App\Enums\InvoiceStatus;
 use App\Enums\SubscriptionStatus;
 use App\Events\Billing\SubscriptionStarted;
 use App\Exceptions\BillingException;
+use App\Helpers\Cfg;
 use App\Models\BillingAccount;
 use App\Models\Invoice;
 use App\Models\PlanPrice;
@@ -69,7 +70,7 @@ class SubscriptionService implements SubscriptionServiceInterface
     {
         $reason = (string) $this->audit->requireReason('billing.plan-assigned', $reason);
         $tenant = Tenant::query()->findOrFail($tenantId);
-        $assignedBy = ['actor_id' => (int) $actor->getKey(), 'reason' => $reason];
+        $assignedBy = ['actor_id' => $actor->id, 'reason' => $reason];
 
         return $this->tenants->run($tenant, function () use ($tenant, $planCode, $currency, $interval, $assignedBy): Subscription {
             $live = Subscription::query()->whereIn('status', SubscriptionStatus::liveValues())->exists();
@@ -87,7 +88,7 @@ class SubscriptionService implements SubscriptionServiceInterface
      */
     private function start(Tenant $tenant, string $planCode, ?string $currency, BillingInterval $interval, ?string $paymentToken, ?array $assignedBy): Subscription
     {
-        $price = $this->catalog->findPrice($planCode, $currency ?? (string) config('billing.default_currency', 'USD'), $interval);
+        $price = $this->catalog->findPrice($planCode, $currency ?? Cfg::string('billing.default_currency', 'USD'), $interval);
 
         if ($assignedBy === null && ! $price->plan->is_public) {
             throw BillingException::planPrivate();
@@ -149,9 +150,9 @@ class SubscriptionService implements SubscriptionServiceInterface
             $this->audit->recordAction('billing.subscription-started', $subscription, null, [
                 'plan' => $plan->code, 'status' => $status->value, 'interval' => $price->interval->value,
                 'unit_amount_minor' => $price->unit_amount->amountMinor, 'currency' => $price->currency,
-            ], $tenant->getKey());
+            ], $tenant->id);
             $this->recordAssignment($assignedBy, $subscription, 'subscribe', $price);
-            $this->limits->refresh((int) $tenant->getKey());
+            $this->limits->refresh($tenant->id);
 
             $invoiceId = null;
 
@@ -161,7 +162,7 @@ class SubscriptionService implements SubscriptionServiceInterface
                     [new LineSpec('subscription', $this->describe($plan->name, $price), $price->unit_amount, 1, $now, $end)],
                 )->id;
             } else {
-                SubscriptionStarted::dispatch($subscription->id, (int) $tenant->getKey(), $plan->code, $status->value);
+                SubscriptionStarted::dispatch($subscription->id, $tenant->id, $plan->code, $status->value);
             }
 
             return [$subscription->id, $invoiceId];
@@ -353,7 +354,7 @@ class SubscriptionService implements SubscriptionServiceInterface
     {
         $reason = $this->audit->requireReason('billing.free-period', $reason);
 
-        if ($days < 1 || $days > (int) config('billing.free_period_max_days', 365)) {
+        if ($days < 1 || $days > Cfg::int('billing.free_period_max_days', 365)) {
             throw BillingException::invalidDays();
         }
 
@@ -443,7 +444,10 @@ class SubscriptionService implements SubscriptionServiceInterface
 
     private function currentCurrency(): string
     {
-        return (string) (Subscription::query()->whereIn('status', SubscriptionStatus::liveValues())->value('currency') ?? config('billing.default_currency', 'USD'));
+        /** @var string|null $live */
+        $live = Subscription::query()->whereIn('status', SubscriptionStatus::liveValues())->value('currency');
+
+        return $live ?? Cfg::string('billing.default_currency', 'USD');
     }
 
     /**

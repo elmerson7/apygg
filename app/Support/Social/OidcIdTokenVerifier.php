@@ -24,10 +24,14 @@ final class OidcIdTokenVerifier
      */
     public function verify(string $provider, array $config, string $idToken, ?string $nonce): SocialIdentity
     {
-        $leeway = max(0, (int) config('social-login.leeway_seconds', 60));
+        /** @var int|string $configLeeway */
+        $configLeeway = config('social-login.leeway_seconds', 60);
+        $leeway = max(0, (int) $configLeeway);
+        /** @var scalar|null $jwksUri */
+        $jwksUri = $config['jwks_uri'] ?? '';
 
         try {
-            $claims = (array) $this->decode($provider, (string) ($config['jwks_uri'] ?? ''), $idToken, $leeway);
+            $claims = (array) $this->decode($provider, (string) $jwksUri, $idToken, $leeway);
         } catch (Throwable) {
             throw SocialLoginException::invalid();
         }
@@ -108,14 +112,20 @@ final class OidcIdTokenVerifier
             Cache::forget($cacheKey);
         }
 
-        $jwks = Cache::remember($cacheKey, now()->addMinutes(max(1, (int) config('social-login.jwks_cache_minutes', 60))), function () use ($jwksUri): array {
+        /** @var int|string $configMinutes */
+        $configMinutes = config('social-login.jwks_cache_minutes', 60);
+
+        $jwks = Cache::remember($cacheKey, now()->addMinutes(max(1, (int) $configMinutes)), function () use ($jwksUri): array {
             $response = Http::timeout(5)->acceptJson()->get($jwksUri);
 
             if (! $response->successful() || ! is_array($response->json('keys'))) {
                 throw new \RuntimeException('JWKS no disponible');
             }
 
-            return $response->json();
+            /** @var array<string, mixed> $json */
+            $json = $response->json();
+
+            return $json;
         });
 
         return JWK::parseKeySet($jwks, 'RS256');

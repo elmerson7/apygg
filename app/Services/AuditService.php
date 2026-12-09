@@ -37,7 +37,7 @@ class AuditService implements AuditServiceInterface
             $event,
             $this->tenantIdFor($model),
             $model->getMorphClass(),
-            (string) $model->getKey(),
+            $this->keyOf($model),
             $old,
             $new,
             null,
@@ -56,7 +56,7 @@ class AuditService implements AuditServiceInterface
             $action,
             $tenantId ?? ($subject !== null ? $this->tenantIdFor($subject) : $this->contextTenantId()),
             $subject?->getMorphClass(),
-            $subject !== null ? (string) $subject->getKey() : null,
+            $subject !== null ? $this->keyOf($subject) : null,
             null,
             $context === [] ? null : $context,
             $reason,
@@ -66,7 +66,9 @@ class AuditService implements AuditServiceInterface
     public function requireReason(string $action, ?string $reason): ?string
     {
         $reason = $reason === null ? '' : trim($reason);
-        $reason = $reason === '' ? null : mb_substr($reason, 0, (int) config('audit.reason_max_length', 500));
+        /** @var int|string $maxLength */
+        $maxLength = config('audit.reason_max_length', 500);
+        $reason = $reason === '' ? null : mb_substr($reason, 0, (int) $maxLength);
 
         if ($reason === null && in_array($action, (array) config('audit.reason_required', []), true)) {
             throw AuditException::reasonRequired($action);
@@ -99,7 +101,9 @@ class AuditService implements AuditServiceInterface
 
     public function prune(?int $days = null, bool $dryRun = false): int
     {
-        $days ??= (int) config('audit.retention_days', 0);
+        /** @var int|string $retentionDays */
+        $retentionDays = config('audit.retention_days', 0);
+        $days ??= (int) $retentionDays;
 
         if ($days <= 0) {
             return 0;
@@ -107,7 +111,10 @@ class AuditService implements AuditServiceInterface
 
         $query = AuditLog::query()->where('created_at', '<', now()->subDays($days));
 
-        return $dryRun ? $query->count() : $query->delete();
+        /** @var int $affected */
+        $affected = $dryRun ? $query->count() : $query->delete();
+
+        return $affected;
     }
 
     /**
@@ -144,12 +151,23 @@ class AuditService implements AuditServiceInterface
         $request = request();
 
         if ($request->attributes->get('authenticated_via') === 'api-key' && $request->attributes->get('api_key_id')) {
-            return ['api_key', (string) $request->attributes->get('api_key_id')];
+            /** @var int|string $apiKeyId */
+            $apiKeyId = $request->attributes->get('api_key_id');
+
+            return ['api_key', (string) $apiKeyId];
         }
 
         $id = Actor::id();
 
         return $id !== null ? ['user', (string) $id] : ['system', null];
+    }
+
+    private function keyOf(Model $model): string
+    {
+        /** @var int|string $key */
+        $key = $model->getKey();
+
+        return (string) $key;
     }
 
     private function requestId(Request $request): ?string
@@ -165,7 +183,7 @@ class AuditService implements AuditServiceInterface
     private function tenantIdFor(Model $model): ?int
     {
         if ($model instanceof Tenant) {
-            return (int) $model->getKey();
+            return (int) $this->keyOf($model);
         }
 
         $own = $model->getAttribute('tenant_id');
@@ -197,6 +215,7 @@ class AuditService implements AuditServiceInterface
      */
     private function filtered(Builder $query, array $filters, bool $platform): Builder
     {
+        /** @var array{tenant_id?: int|string, from?: string, to?: string, actor_type?: string, actor_id?: int|string, event?: string, model?: string, model_id?: int|string} $filters */
         if ($platform && ! empty($filters['tenant_id'])) {
             $query->where('tenant_id', (int) $filters['tenant_id']);
         }
@@ -235,10 +254,14 @@ class AuditService implements AuditServiceInterface
     {
         yield self::CSV_HEADER;
 
-        $max = (int) config('audit.export.max_rows', 100000);
+        /** @var int|string $maxRows */
+        $maxRows = config('audit.export.max_rows', 100000);
+        /** @var int|string $chunk */
+        $chunk = config('audit.export.chunk', 500);
+        $max = (int) $maxRows;
         $count = 0;
 
-        foreach ($query->lazyById((int) config('audit.export.chunk', 500), 'id')->take($max) as $log) {
+        foreach ($query->lazyById((int) $chunk, 'id')->take($max) as $log) {
             $count++;
 
             yield [

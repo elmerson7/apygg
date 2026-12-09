@@ -38,6 +38,7 @@ class DocsController extends Controller
      */
     public function search(SearchDocsRequest $request): JsonResponse
     {
+        /** @var array{q: string, scope?: string, limit?: int|null} $validated */
         $validated = $request->validated();
 
         $chunks = $this->docs->search(
@@ -63,16 +64,18 @@ class DocsController extends Controller
      */
     public function ask(AskDocsRequest $request): JsonResponse
     {
-        $scope = $request->validated('scope') ?? 'general';
+        /** @var string|null $requestedScope */
+        $requestedScope = $request->validated('scope');
+        $scope = $requestedScope ?? 'general';
 
         $conversation = $this->docs->conversationFor(
             $this->authUser($request),
             $scope,
-            $request->filled('conversation_id') ? (int) $request->validated('conversation_id') : null,
+            $request->filled('conversation_id') ? $request->integer('conversation_id') : null,
         );
 
         return $this->sendSuccess(
-            $this->docs->askInConversation($conversation, $request->validated('question')),
+            $this->docs->askInConversation($conversation, $request->string('question')->toString()),
             'Respuesta generada exitosamente'
         );
     }

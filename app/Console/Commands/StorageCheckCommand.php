@@ -26,9 +26,14 @@ class StorageCheckCommand extends Command
 
     public function handle(): int
     {
+        /** @var scalar|null $publicDisk */
+        $publicDisk = config('files.disks.public');
+        /** @var scalar|null $privateDisk */
+        $privateDisk = config('files.disks.private');
+
         $disks = $this->listOption('disk') ?: array_values(array_unique([
-            (string) config('files.disks.public'),
-            (string) config('files.disks.private'),
+            (string) $publicDisk,
+            (string) $privateDisk,
         ]));
 
         $failed = false;
@@ -54,12 +59,15 @@ class StorageCheckCommand extends Command
             return false;
         }
 
+        /** @var array<string, scalar|null> $diskConfig */
+        $diskConfig = $config;
+
         $this->line(sprintf(
             "\nDisco '%s' (%s%s)%s",
             $name,
-            $config['driver'] ?? '?',
-            isset($config['bucket']) ? ', bucket '.$config['bucket'] : '',
-            isset($config['endpoint']) && $config['endpoint'] ? ' endpoint '.$config['endpoint'] : '',
+            $diskConfig['driver'] ?? '?',
+            isset($diskConfig['bucket']) ? ', bucket '.$diskConfig['bucket'] : '',
+            isset($diskConfig['endpoint']) && $diskConfig['endpoint'] ? ' endpoint '.$diskConfig['endpoint'] : '',
         ));
 
         $disk = Storage::disk($name);

@@ -12,7 +12,10 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create((string) config('permission.table_names.permissions', 'permissions'), function (Blueprint $table) {
+        /** @var string $tableName */
+        $tableName = config('permission.table_names.permissions', 'permissions');
+
+        Schema::create($tableName, function (Blueprint $table) {
             $table->id();
             $table->string('name');
             $table->string('guard_name');
@@ -31,6 +34,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists((string) config('permission.table_names.permissions', 'permissions'));
+        /** @var string $tableName */
+        $tableName = config('permission.table_names.permissions', 'permissions');
+
+        Schema::dropIfExists($tableName);
     }
 };

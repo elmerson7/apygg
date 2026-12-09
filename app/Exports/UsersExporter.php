@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Usuarios de la plataforma (admin). Sin datos sensibles: nada de contraseñas, tokens ni secretos MFA.
@@ -27,7 +28,10 @@ class UsersExporter extends Exporter
             new ExportColumn('name', 'export.users.name'),
             new ExportColumn('email', 'export.users.email'),
             new ExportColumn('username', 'export.users.username'),
-            new ExportColumn('roles', 'export.users.roles', 'text', fn (User $u) => $u->roles->pluck('name')->implode(', ')),
+            new ExportColumn('roles', 'export.users.roles', 'text', function (Model $u): mixed {
+                /** @var User $u */
+                return $u->roles->pluck('name')->implode(', ');
+            }),
             new ExportColumn('locale', 'export.users.locale'),
             new ExportColumn('email_verified_at', 'export.users.email_verified_at', 'datetime'),
             new ExportColumn('created_at', 'export.users.created_at', 'datetime'),
@@ -51,7 +55,9 @@ class UsersExporter extends Exporter
         }
 
         if (! empty($filters['search'])) {
-            $like = '%'.addcslashes((string) $filters['search'], '\\%_').'%';
+            /** @var string $search */
+            $search = $filters['search'];
+            $like = '%'.addcslashes($search, '\\%_').'%';
             $query->where(fn ($q) => $q->where('name', 'ILIKE', $like)->orWhere('email', 'ILIKE', $like));
         }
 

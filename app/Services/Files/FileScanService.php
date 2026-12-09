@@ -7,6 +7,7 @@ use App\Contracts\MalwareScannerInterface;
 use App\Enums\FileScanStatus;
 use App\Events\FileInfected;
 use App\Exceptions\FileNotAvailableException;
+use App\Helpers\Cfg;
 use App\Jobs\ScanFileJob;
 use App\Models\File;
 use App\Models\Tenant;
@@ -53,7 +54,7 @@ class FileScanService implements FileScanServiceInterface
             return $this->record($file, FileScanStatus::Failed, 'sin motores antivirus configurados');
         }
 
-        $maxBytes = (int) config('files.scanning.max_size_mb', 100) * self::BYTES_PER_MB;
+        $maxBytes = Cfg::int('files.scanning.max_size_mb', 100) * self::BYTES_PER_MB;
 
         if ($file->size > $maxBytes) {
             return config('files.scanning.oversize', 'block') === 'allow'
@@ -101,7 +102,7 @@ class FileScanService implements FileScanServiceInterface
             ->orderBy('id')
             ->limit($limit)
             ->get(['id', 'tenant_id'])
-            ->map(fn (File $f): array => ['id' => (int) $f->getKey(), 'tenant_id' => $f->getAttribute('tenant_id') === null ? null : (int) $f->getAttribute('tenant_id')])
+            ->map(fn (File $f): array => ['id' => $f->id, 'tenant_id' => $f->tenant_id === null ? null : (int) $f->tenant_id])
             ->all(), 'files: volver a encolar escaneos antivirus');
 
         $queued = 0;

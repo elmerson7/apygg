@@ -4,6 +4,7 @@ namespace App\Http\Resources\Files;
 
 use App\Http\Resources\BaseResource;
 use App\Models\File;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 /**
@@ -22,6 +23,7 @@ class FileResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var File $file */
         $file = $this->resource;
 
         return array_merge($this->getBaseFields(), [
@@ -49,10 +51,13 @@ class FileResource extends BaseResource
 
             // Relación con usuario (solo si se carga)
             'user' => $this->whenLoaded('user', function () use ($file) {
+                /** @var User $user whenLoaded no ejecuta el cierre si la relación es null */
+                $user = $file->user;
+
                 return [
-                    'id' => $file->user->id,
-                    'name' => $file->user->name,
-                    'email' => $file->user->email,
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
                 ];
             }),
 

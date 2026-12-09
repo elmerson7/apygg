@@ -42,10 +42,13 @@ class ToolRegistry
      */
     public function toOpenAiTools(string $scope): array
     {
-        return $this->getForScope($scope)
+        /** @var array<int, array<string, mixed>> $tools */
+        $tools = $this->getForScope($scope)
             ->map(fn (BaseTool $tool) => $tool->toOpenAiTool())
             ->values()
             ->toArray();
+
+        return $tools;
     }
 
     /**

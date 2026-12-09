@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Helpers\Cfg;
 use App\Models\Llm\LlmArea;
 use Illuminate\Database\Seeder;
 
@@ -22,7 +23,7 @@ class LlmAreaSeeder extends Seeder
     {
         // Vía config y no env(): con la configuración cacheada, env() devuelve null.
         $defaultModel = config('llm.default_model');
-        $defaultProvider = (string) config('llm.default_provider', 'openrouter');
+        $defaultProvider = Cfg::string('llm.default_provider', 'openrouter');
 
         $areas = [
             [

@@ -32,14 +32,14 @@ class AdminBillingController extends Controller
 
     public function markPaid(MarkInvoicePaidRequest $request, int $id): JsonResponse
     {
-        $invoice = $this->invoices->markPaidManually($id, $this->actor($request), (string) $request->validated('reference'), (string) $request->validated('reason'));
+        $invoice = $this->invoices->markPaidManually($id, $this->actor($request), $request->string('reference')->toString(), $request->string('reason')->toString());
 
         return $this->sendSuccess(new InvoiceResource($invoice), 'Factura marcada como pagada');
     }
 
     public function grantFreePeriod(GrantFreePeriodRequest $request, int $tenant): JsonResponse
     {
-        $subscription = $this->subscriptions->grantFreePeriod($tenant, $this->actor($request), (int) $request->validated('days'), (string) $request->validated('reason'));
+        $subscription = $this->subscriptions->grantFreePeriod($tenant, $this->actor($request), $request->integer('days'), $request->string('reason')->toString());
 
         return $this->sendSuccess(new SubscriptionResource($subscription), 'Periodo gratis concedido');
     }
@@ -49,13 +49,16 @@ class AdminBillingController extends Controller
      */
     public function assignPlan(AssignPlanRequest $request, int $tenant): JsonResponse
     {
+        /** @var string|null $currency */
+        $currency = $request->validated('currency');
+
         $subscription = $this->subscriptions->assignPlan(
             $tenant,
             $this->actor($request),
-            (string) $request->validated('plan'),
-            $request->validated('currency'),
+            $request->string('plan')->toString(),
+            $currency,
             $request->billingInterval(),
-            (string) $request->validated('reason'),
+            $request->string('reason')->toString(),
         );
 
         return $this->sendSuccess(new SubscriptionResource($subscription), 'Plan asignado');
@@ -73,7 +76,7 @@ class AdminBillingController extends Controller
 
     public function resolveDiscrepancy(ResolveDiscrepancyRequest $request, int $id): JsonResponse
     {
-        return $this->sendSuccess(new PaymentDiscrepancyResource($this->discrepancies->resolve($id, $this->actor($request), (string) $request->validated('note'))), 'Discrepancia resuelta');
+        return $this->sendSuccess(new PaymentDiscrepancyResource($this->discrepancies->resolve($id, $this->actor($request), $request->string('note')->toString())), 'Discrepancia resuelta');
     }
 
     private function actor(Request $request): User

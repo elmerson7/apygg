@@ -3,6 +3,7 @@
 namespace App\Integrations\Antivirus;
 
 use App\Contracts\MalwareScannerInterface;
+use App\Helpers\Cfg;
 use App\Support\Files\ScanVerdict;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -22,7 +23,7 @@ class VirusTotalHashScanner implements MalwareScannerInterface
 
     public function scan($stream, int $size): ScanVerdict
     {
-        $key = (string) config('files.scanning.virustotal.key', '');
+        $key = Cfg::string('files.scanning.virustotal.key', '');
 
         if ($key === '') {
             return ScanVerdict::error('virustotal: falta VIRUSTOTAL_API_KEY', retryable: false);
@@ -33,10 +34,10 @@ class VirusTotalHashScanner implements MalwareScannerInterface
         $sha256 = hash_final($context);
 
         try {
-            $response = Http::baseUrl((string) config('files.scanning.virustotal.url', 'https://www.virustotal.com/api/v3'))
+            $response = Http::baseUrl(Cfg::string('files.scanning.virustotal.url', 'https://www.virustotal.com/api/v3'))
                 ->withHeaders(['x-apikey' => $key])
                 ->acceptJson()
-                ->timeout((int) config('files.scanning.virustotal.timeout', 10))
+                ->timeout(Cfg::int('files.scanning.virustotal.timeout', 10))
                 ->get('/files/'.$sha256);
         } catch (ConnectionException) {
             return ScanVerdict::error('virustotal: sin conexión');
@@ -54,8 +55,10 @@ class VirusTotalHashScanner implements MalwareScannerInterface
             return ScanVerdict::error('virustotal: respuesta '.$response->status());
         }
 
-        $malicious = (int) $response->json('data.attributes.last_analysis_stats.malicious', 0);
-        $min = max(1, (int) config('files.scanning.virustotal.min_detections', 2));
+        /** @var int|string $maliciousRaw */
+        $maliciousRaw = $response->json('data.attributes.last_analysis_stats.malicious', 0);
+        $malicious = (int) $maliciousRaw;
+        $min = max(1, Cfg::int('files.scanning.virustotal.min_detections', 2));
 
         return $malicious >= $min
             ? ScanVerdict::infected("virustotal:{$malicious} motores")

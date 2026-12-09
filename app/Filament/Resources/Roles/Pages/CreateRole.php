@@ -22,7 +22,9 @@ class CreateRole extends CreateRecord
         $role = Failure::guard(function () use ($data): Role {
             Gate::authorize('create', Role::class);
 
-            $permissionIds = array_values(array_map('intval', $data['permission_ids'] ?? []));
+            /** @var list<int|string> $submittedIds */
+            $submittedIds = $data['permission_ids'] ?? [];
+            $permissionIds = array_map('intval', $submittedIds);
             unset($data['permission_ids']);
 
             $service = app(RoleServiceInterface::class);

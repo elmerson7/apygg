@@ -43,7 +43,12 @@ class TenantOverridesRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereNotNull('tenant_id'))
             ->columns([
                 TextColumn::make('tenant_id')->label('Empresa')
-                    ->formatStateUsing(fn (int $state): string => Tenant::query()->whereKey($state)->value('name').' (#'.$state.')'),
+                    ->formatStateUsing(function (int $state): string {
+                        /** @var string|null $name */
+                        $name = Tenant::query()->whereKey($state)->value('name');
+
+                        return $name.' (#'.$state.')';
+                    }),
                 IconColumn::make('enabled')->label('Activa')->boolean(),
                 TextColumn::make('updated_at')->label('Cambiado')->dateTime(),
             ])
@@ -53,15 +58,24 @@ class TenantOverridesRelationManager extends RelationManager
                     ->schema([
                         Select::make('tenant_id')->label('Empresa')->required()->searchable()
                             ->getSearchResultsUsing(fn (string $search): array => Tenant::query()->where('name', 'ilike', "%{$search}%")->limit(30)->pluck('name', 'id')->all())
-                            ->getOptionLabelUsing(fn (mixed $value): ?string => Tenant::query()->whereKey($value)->value('name')),
+                            ->getOptionLabelUsing(function (mixed $value): ?string {
+                                /** @var string|null $name */
+                                $name = Tenant::query()->whereKey($value)->value('name');
+
+                                return $name;
+                            }),
                         Toggle::make('enabled')->label('Activa')->default(true),
                     ])
                     ->using(function (array $data): Model {
                         Gate::authorize('update', $this->getOwnerRecord());
 
-                        $key = (string) $this->getOwnerRecord()->getAttribute('key');
-                        $done = Failure::guard(function () use ($key, $data): true {
-                            app(FeatureFlagServiceInterface::class)->setTenantOverride($key, (int) $data['tenant_id'], (bool) $data['enabled']);
+                        /** @var scalar|null $rawKey */
+                        $rawKey = $this->getOwnerRecord()->getAttribute('key');
+                        $key = (string) $rawKey;
+                        /** @var scalar|null $rawTenantId */
+                        $rawTenantId = $data['tenant_id'];
+                        $done = Failure::guard(function () use ($key, $data, $rawTenantId): true {
+                            app(FeatureFlagServiceInterface::class)->setTenantOverride($key, (int) $rawTenantId, (bool) $data['enabled']);
 
                             return true;
                         });

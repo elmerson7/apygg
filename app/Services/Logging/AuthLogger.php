@@ -217,7 +217,10 @@ class AuthLogger
     {
         $cacheKey = "auth_failures:{$ipAddress}:".($email ?? 'unknown');
 
-        return Cache::get($cacheKey, 0);
+        /** @var int|string $attempts */
+        $attempts = Cache::get($cacheKey, 0);
+
+        return (int) $attempts;
     }
 
     /**

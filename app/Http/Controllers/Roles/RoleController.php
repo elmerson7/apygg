@@ -41,6 +41,7 @@ class RoleController extends Controller
         $validated = $request->validated();
 
         // Asignar permisos al crear exige roles.manage-permissions, igual que PUT /roles/{id}/permissions
+        /** @var list<int|string>|null $permissionIds */
         $permissionIds = $validated['permission_ids'] ?? null;
         if ($permissionIds !== null) {
             $this->authorize('assignPermission', new Role);
@@ -62,6 +63,7 @@ class RoleController extends Controller
         $validated = $request->validated();
 
         // Cambiar permisos exige roles.manage-permissions, no basta roles.update
+        /** @var list<int|string>|null $permissionIds */
         $permissionIds = $validated['permission_ids'] ?? null;
         if ($permissionIds !== null) {
             $this->authorize('assignPermission', $role);
@@ -101,6 +103,7 @@ class RoleController extends Controller
     {
         $this->roleService->find($id);
 
+        /** @var array{permissions: list<int|string>} $validated */
         $validated = $request->validated();
 
         $this->roleService->assertCanGrantPermissions($this->authUser($request), $validated['permissions']);

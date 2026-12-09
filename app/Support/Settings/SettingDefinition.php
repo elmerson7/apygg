@@ -69,18 +69,31 @@ final class SettingDefinition
      */
     public static function fromConfig(string $key, array $config): self
     {
+        /** @var scalar|null $type */
+        $type = $config['type'];
+        /** @var array<array-key, scalar|\Stringable|null> $values */
+        $values = (array) ($config['values'] ?? []);
+        /** @var scalar|null $min */
+        $min = $config['min'] ?? null;
+        /** @var scalar|null $max */
+        $max = $config['max'] ?? null;
+        /** @var string|null $group */
+        $group = $config['group'] ?? null;
+        /** @var string|null $description */
+        $description = $config['description'] ?? null;
+
         return new self(
             key: $key,
-            type: (string) $config['type'],
+            type: (string) $type,
             default: $config['default'] ?? null,
-            values: array_values(array_map('strval', (array) ($config['values'] ?? []))),
-            min: isset($config['min']) ? (int) $config['min'] : null,
-            max: isset($config['max']) ? (int) $config['max'] : null,
+            values: array_values(array_map(static fn ($item): string => (string) $item, $values)),
+            min: $min !== null ? (int) $min : null,
+            max: $max !== null ? (int) $max : null,
             rules: array_values((array) ($config['rules'] ?? [])),
             platform: (bool) ($config['platform'] ?? true),
             tenant: (bool) ($config['tenant'] ?? false),
-            group: $config['group'] ?? null,
-            description: $config['description'] ?? null,
+            group: $group,
+            description: $description,
         );
     }
 
@@ -97,11 +110,14 @@ final class SettingDefinition
             throw SettingException::invalid($this->key, ['value' => $validator->errors()->get('value')]);
         }
 
+        /** @var scalar|null $scalar */
+        $scalar = $value;
+
         return match ($this->type) {
             'bool' => filter_var($value, FILTER_VALIDATE_BOOLEAN),
-            'int' => (int) $value,
+            'int' => (int) $scalar,
             'json' => $this->checkJsonSize($value),
-            default => (string) $value,
+            default => (string) $scalar,
         };
     }
 
@@ -194,10 +210,13 @@ final class SettingDefinition
     /** Valor normalizado -> texto de la columna `settings.value`. */
     public function encode(mixed $value): string
     {
+        /** @var scalar|null $scalar */
+        $scalar = $value;
+
         return match ($this->type) {
             'bool' => $value ? 'true' : 'false',
             'json' => (string) json_encode($value),
-            default => (string) $value,
+            default => (string) $scalar,
         };
     }
 

@@ -47,7 +47,7 @@ class Redactor
      */
     public static function redactString(string $value): string
     {
-        $max = (int) self::setting('max_string', 10000);
+        $max = self::intSetting('max_string', 10000);
         if ($max > 0 && strlen($value) > $max) {
             $value = substr($value, 0, $max).'…[truncated]';
         }
@@ -144,12 +144,12 @@ class Redactor
     {
         $key = strtolower($key);
 
-        if (in_array($key, array_map('strtolower', (array) self::setting('keys', [])), true)) {
+        if (in_array($key, array_map(strtolower(...), self::listSetting('keys')), true)) {
             return true;
         }
 
-        foreach ((array) self::setting('key_fragments', []) as $fragment) {
-            if ($fragment !== '' && str_contains($key, strtolower((string) $fragment))) {
+        foreach (self::listSetting('key_fragments') as $fragment) {
+            if ($fragment !== '' && str_contains($key, strtolower($fragment))) {
                 return true;
             }
         }
@@ -164,7 +164,7 @@ class Redactor
      */
     public static function isOneTimeCode(string $key, mixed $value): bool
     {
-        if (! in_array(strtolower($key), array_map('strtolower', (array) self::setting('code_keys', [])), true)) {
+        if (! in_array(strtolower($key), array_map(strtolower(...), self::listSetting('code_keys')), true)) {
             return false;
         }
 
@@ -186,6 +186,25 @@ class Redactor
         return config('logging.redact.'.$key, $default);
     }
 
+    private static function intSetting(string $key, int $default): int
+    {
+        /** @var int|string $value */
+        $value = self::setting($key, $default);
+
+        return (int) $value;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function listSetting(string $key): array
+    {
+        /** @var array<int, string>|string $value */
+        $value = self::setting($key, []);
+
+        return (array) $value;
+    }
+
     private static function walk(mixed $data, int $depth): mixed
     {
         if (is_string($data)) {
@@ -196,7 +215,7 @@ class Redactor
             return $data;
         }
 
-        if ($depth >= (int) self::setting('max_depth', 8)) {
+        if ($depth >= self::intSetting('max_depth', 8)) {
             return self::DEPTH_MARK;
         }
 

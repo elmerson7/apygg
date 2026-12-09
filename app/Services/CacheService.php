@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Helpers\Cfg;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
@@ -322,7 +323,7 @@ class CacheService
      */
     public static function prefix(): string
     {
-        return (string) config('app.slug', 'app');
+        return Cfg::string('app.slug', 'app');
     }
 
     /**
@@ -509,8 +510,12 @@ class CacheService
     {
         try {
             $redis = Redis::connection('cache');
-            $hits = (int) ($redis->get('cache:hits') ?? 0);
-            $misses = (int) ($redis->get('cache:misses') ?? 0);
+            /** @var int|string|false|null $rawHits */
+            $rawHits = $redis->get('cache:hits');
+            /** @var int|string|false|null $rawMisses */
+            $rawMisses = $redis->get('cache:misses');
+            $hits = (int) ($rawHits ?? 0);
+            $misses = (int) ($rawMisses ?? 0);
 
             $total = $hits + $misses;
             if ($total === 0) {

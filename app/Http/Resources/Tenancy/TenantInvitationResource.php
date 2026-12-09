@@ -18,6 +18,7 @@ class TenantInvitationResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var TenantInvitation $invitation */
         $invitation = $this->resource;
 
         return [

@@ -5,12 +5,14 @@ namespace App\Services;
 use App\Contracts\FeatureFlagServiceInterface;
 use App\Contracts\PlanLimitsInterface;
 use App\Exceptions\FeatureFlagException;
+use App\Helpers\Cfg;
 use App\Models\FeatureFlag;
 use App\Models\FeatureFlagOverride;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Features\Rollout;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -29,6 +31,7 @@ class FeatureFlagService implements FeatureFlagServiceInterface
 
     public function enabled(string $key, ?User $user = null): bool
     {
+        /** @var int|string|null $userId */
         $userId = $user?->getKey() ?? Auth::guard('api')->id();
 
         return $this->enabledFor(
@@ -94,9 +97,11 @@ class FeatureFlagService implements FeatureFlagServiceInterface
         $result = [];
 
         foreach (array_keys($this->declaredFlags()) as $key) {
+            /** @var string|null $description */
+            $description = config("features.{$key}.description");
             $result[$key] = [
                 'enabled' => $this->enabled($key, $user),
-                'description' => config("features.{$key}.description"),
+                'description' => $description,
             ];
         }
 
@@ -135,10 +140,15 @@ class FeatureFlagService implements FeatureFlagServiceInterface
 
         [$enabled, $percentage, $by] = $this->globalState($key);
 
+        /** @var int|string $rolloutPercentage */
+        $rolloutPercentage = $data['rollout_percentage'] ?? $percentage;
+        /** @var string $rolloutBy */
+        $rolloutBy = $data['rollout_by'] ?? $by;
+
         FeatureFlag::query()->updateOrCreate(['key' => $key], [
             'enabled' => (bool) ($data['enabled'] ?? $enabled),
-            'rollout_percentage' => (int) ($data['rollout_percentage'] ?? $percentage),
-            'rollout_by' => (string) ($data['rollout_by'] ?? $by),
+            'rollout_percentage' => (int) $rolloutPercentage,
+            'rollout_by' => (string) $rolloutBy,
             'description' => $data['description'] ?? FeatureFlag::query()->where('key', $key)->value('description'),
         ]);
 
@@ -152,7 +162,9 @@ class FeatureFlagService implements FeatureFlagServiceInterface
     {
         $this->ensureDeclared($key);
 
+        /** @var Collection<int, int|string> $tenantIds */
         $tenantIds = FeatureFlagOverride::query()->where('feature_key', $key)->whereNotNull('tenant_id')->pluck('tenant_id');
+        /** @var Collection<int, int|string> $userIds */
         $userIds = FeatureFlagOverride::query()->where('feature_key', $key)->whereNotNull('user_id')->pluck('user_id');
 
         FeatureFlagOverride::query()->where('feature_key', $key)->delete();
@@ -229,7 +241,10 @@ class FeatureFlagService implements FeatureFlagServiceInterface
      */
     private function declaredFlags(): array
     {
-        return array_filter((array) config('features', []), 'is_array');
+        /** @var array<string, array<string, mixed>> $declared */
+        $declared = array_filter((array) config('features', []), 'is_array');
+
+        return $declared;
     }
 
     private function declared(string $key): bool
@@ -259,7 +274,7 @@ class FeatureFlagService implements FeatureFlagServiceInterface
 
         return [
             (bool) config("features.{$key}.enabled", false),
-            max(0, min(100, (int) config("features.{$key}.rollout_percentage", 100))),
+            max(0, min(100, Cfg::int("features.{$key}.rollout_percentage", 100))),
             config("features.{$key}.rollout_by") === 'tenant' ? 'tenant' : 'user',
         ];
     }
@@ -315,7 +330,7 @@ class FeatureFlagService implements FeatureFlagServiceInterface
     private function cached(string $key, \Closure $callback): mixed
     {
         return $this->tenants->withoutTenant(
-            fn () => CacheService::remember($key, (int) config('settings.cache_ttl', 60), $callback)
+            fn () => CacheService::remember($key, Cfg::int('settings.cache_ttl', 60), $callback)
         );
     }
 }

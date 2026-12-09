@@ -12,6 +12,7 @@ use App\Models\Logs\SecurityLog;
 use App\Models\SecurityScan;
 use App\Models\User;
 use App\Support\Tenancy\TenantQuery;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -160,9 +161,15 @@ class SecurityAuditService implements SecurityAuditServiceInterface
         $issues = [];
         $severity = 'ok';
 
-        $env = (string) config('app.env');
+        /** @var string|null $configEnv */
+        $configEnv = config('app.env');
+        /** @var string|null $configJwtSecret */
+        $configJwtSecret = config('jwt.secret');
+        /** @var string|null $configUrl */
+        $configUrl = config('app.url');
+        $env = (string) $configEnv;
         $debug = (bool) config('app.debug');
-        $jwtSecret = (string) config('jwt.secret');
+        $jwtSecret = (string) $configJwtSecret;
 
         if ($env !== 'production') {
             $issues[] = "APP_ENV está en '{$env}' (no es producción)";
@@ -179,7 +186,7 @@ class SecurityAuditService implements SecurityAuditServiceInterface
             $severity = $this->worstSeverity($severity, 'high');
         }
 
-        if ($env === 'production' && ! str_starts_with((string) config('app.url'), 'https://')) {
+        if ($env === 'production' && ! str_starts_with((string) $configUrl, 'https://')) {
             $issues[] = 'APP_URL no usa HTTPS en producción';
             $severity = $this->worstSeverity($severity, 'high');
         }
@@ -223,7 +230,7 @@ class SecurityAuditService implements SecurityAuditServiceInterface
                 ->get()
                 ->map(fn ($row) => [
                     'ip_address' => (string) $row->ip_address,
-                    'count' => (int) $row->getAttribute('total'),
+                    'count' => $this->totalOf($row),
                 ])
                 ->all();
         } else {
@@ -290,7 +297,7 @@ class SecurityAuditService implements SecurityAuditServiceInterface
             ->get()
             ->map(fn ($row) => [
                 'path' => (string) $row->request_path,
-                'count' => (int) $row->getAttribute('total'),
+                'count' => $this->totalOf($row),
             ])
             ->all();
 
@@ -330,7 +337,7 @@ class SecurityAuditService implements SecurityAuditServiceInterface
             ->get()
             ->map(fn ($row) => [
                 'model_type' => class_basename((string) $row->model_type),
-                'count' => (int) $row->getAttribute('total'),
+                'count' => $this->totalOf($row),
             ])
             ->all();
 
@@ -425,13 +432,23 @@ class SecurityAuditService implements SecurityAuditServiceInterface
     public function anonymize(array $findings, SecurityScan $scan): array
     {
         return array_map(function (array $finding) use ($scan): array {
+            /** @var array<int, array<string, mixed>> $evidences */
+            $evidences = $finding['evidence'] ?? [];
             $finding['evidence'] = array_map(
                 fn (array $evidence) => $this->anonymizeEvidence($evidence, $scan),
-                $finding['evidence'] ?? []
+                $evidences
             );
 
             return $finding;
         }, $findings);
+    }
+
+    private function totalOf(Model $row): int
+    {
+        /** @var int|string|null $total */
+        $total = $row->getAttribute('total');
+
+        return (int) $total;
     }
 
     /**
@@ -571,7 +588,7 @@ class SecurityAuditService implements SecurityAuditServiceInterface
         $worst = 'ok';
 
         foreach ($findings as $finding) {
-            $worst = $this->worstSeverity($worst, (string) ($finding['severity'] ?? 'ok'));
+            $worst = $this->worstSeverity($worst, is_scalar($finding['severity'] ?? null) ? (string) $finding['severity'] : 'ok');
         }
 
         return $worst;

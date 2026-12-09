@@ -25,7 +25,9 @@ class MigrationsLintCommand extends Command
     public function handle(): int
     {
         $dir = ($this->stringOption('path') ?: database_path('migrations'));
-        $baseline = (string) config('migration-lint.baseline', '');
+        /** @var scalar|null $configBaseline */
+        $configBaseline = config('migration-lint.baseline', '');
+        $baseline = (string) $configBaseline;
         /** @var array<string, list<string>> $exceptions */
         $exceptions = (array) config('migration-lint.exceptions', []);
         /** @var list<string> $large */

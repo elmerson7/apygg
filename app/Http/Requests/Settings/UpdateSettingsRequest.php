@@ -53,10 +53,10 @@ class UpdateSettingsRequest extends BaseFormRequest
             $value = $this->input('value');
 
             // Solo validar si se proporcionan ambos
-            if ($type && $value !== null) {
+            if (is_string($type) && $type && $value !== null) {
                 $isValid = match ($type) {
                     'integer' => is_numeric($value),
-                    'boolean' => is_bool($value) || in_array(strtolower((string) $value), ['true', 'false', '1', '0', 'yes', 'no']),
+                    'boolean' => is_bool($value) || (is_scalar($value) && in_array(strtolower((string) $value), ['true', 'false', '1', '0', 'yes', 'no'])),
                     'json' => is_string($value) && json_decode($value) !== null && json_last_error() === JSON_ERROR_NONE,
                     'array' => is_array($value) || (is_string($value) && json_decode($value) !== null && is_array(json_decode($value, true))),
                     'string' => is_string($value),

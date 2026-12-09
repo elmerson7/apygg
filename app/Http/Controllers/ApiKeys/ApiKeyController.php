@@ -40,6 +40,7 @@ class ApiKeyController extends Controller
      */
     public function store(StoreApiKeyRequest $request): JsonResponse
     {
+        /** @var array{name: string, scopes?: list<string>, expires_at?: string|null, environment?: string} $validated */
         $validated = $request->validated();
 
         $result = $this->apiKeyService->create(
@@ -84,8 +85,10 @@ class ApiKeyController extends Controller
     {
         $this->ownedKey($request, $id);
 
+        /** @var array{name?: string|null, scopes?: list<string>|null, environment?: string} $validated */
         $validated = $request->validated();
 
+        /** @var array{api_key: ApiKey, key: string, old_key_expires_at: string} $result */
         $result = $this->apiKeyService->rotate(
             $id,
             $validated['name'] ?? null,
@@ -108,7 +111,9 @@ class ApiKeyController extends Controller
      */
     public function whoami(Request $request): JsonResponse
     {
-        $apiKey = ApiKey::findOrFail((int) $request->attributes->get('api_key_id'));
+        /** @var int|string $apiKeyId */
+        $apiKeyId = $request->attributes->get('api_key_id');
+        $apiKey = ApiKey::findOrFail((int) $apiKeyId);
 
         $keyUser = $request->user('api-key');
         abort_unless($keyUser instanceof User, 401);

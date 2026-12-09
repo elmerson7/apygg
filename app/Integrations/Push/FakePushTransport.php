@@ -27,7 +27,10 @@ class FakePushTransport implements PushTransportInterface
      */
     public function sent(): array
     {
-        return array_map(fn (array $call) => $call['payload'], $this->calls('send'));
+        /** @var list<PushMessage> $payloads */
+        $payloads = array_map(fn (array $call) => $call['payload'], $this->calls('send'));
+
+        return $payloads;
     }
 
     protected function serviceName(): string

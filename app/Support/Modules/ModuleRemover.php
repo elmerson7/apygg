@@ -148,6 +148,7 @@ final class ModuleRemover
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root.'/'.$dir, \FilesystemIterator::SKIP_DOTS));
 
             foreach ($iterator as $file) {
+                /** @var \SplFileInfo $file */
                 if (! $file->isFile() || ! in_array($file->getExtension(), self::SCAN_EXTENSIONS, true)) {
                     continue;
                 }
@@ -293,6 +294,7 @@ PHP;
             );
 
             foreach ($iterator as $item) {
+                /** @var \SplFileInfo $item */
                 $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
             }
 

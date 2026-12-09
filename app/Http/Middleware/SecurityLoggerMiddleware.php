@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Helpers\Actor;
+use App\Models\User;
 use App\Services\Logging\SecurityLogger;
 use App\Services\LogService;
 use App\Support\ApiPath;
@@ -40,7 +41,7 @@ class SecurityLoggerMiddleware
         // Registrar eventos de seguridad según el código de respuesta
         try {
             $statusCode = $response->getStatusCode();
-            $user = Actor::user();
+            $user = Actor::model();
             $ipAddress = $request->ip() ?? '';
 
             // Registrar eventos de seguridad
@@ -62,14 +63,12 @@ class SecurityLoggerMiddleware
 
     /**
      * Registrar evento de seguridad según código de respuesta
-     *
-     * @param  mixed  $user
      */
     protected function logSecurityEvent(
         Request $request,
         Response $response,
         int $statusCode,
-        $user,
+        ?User $user,
         string $ipAddress
     ): void {
         // 401 - No autenticado
@@ -109,13 +108,11 @@ class SecurityLoggerMiddleware
 
     /**
      * Detectar patrones anómalos en el comportamiento
-     *
-     * @param  mixed  $user
      */
     protected function detectAnomalousPatterns(
         Request $request,
         int $statusCode,
-        $user,
+        ?User $user,
         string $ipAddress
     ): void {
         // Solo analizar códigos de error relacionados con seguridad
@@ -128,7 +125,7 @@ class SecurityLoggerMiddleware
 
         // 1. Detectar múltiples denegaciones por usuario
         if ($userId) {
-            $this->detectMultipleDenialsByUser($userId, $ipAddress, $request, $statusCode, $timeWindow);
+            $this->detectMultipleDenialsByUser((string) $userId, $ipAddress, $request, $statusCode, $timeWindow);
         }
 
         // 2. Detectar múltiples denegaciones por IP
@@ -159,11 +156,12 @@ class SecurityLoggerMiddleware
         int $timeWindow
     ): void {
         $cacheKey = "security:denials:user:{$userId}";
+        /** @var list<array{timestamp: int, ip: string, path: string, status: int}> $denials */
         $denials = Cache::get($cacheKey, []);
 
         // Agregar denegación actual
         $denials[] = [
-            'timestamp' => now()->timestamp,
+            'timestamp' => now()->getTimestamp(),
             'ip' => $ipAddress,
             'path' => $request->path(),
             'status' => $statusCode,
@@ -171,7 +169,7 @@ class SecurityLoggerMiddleware
 
         // Filtrar denegaciones dentro de la ventana de tiempo
         $recentDenials = array_filter($denials, function ($denial) use ($timeWindow) {
-            return (now()->timestamp - $denial['timestamp']) <= $timeWindow;
+            return (now()->getTimestamp() - $denial['timestamp']) <= $timeWindow;
         });
 
         // Actualizar cache
@@ -214,11 +212,12 @@ class SecurityLoggerMiddleware
         int $timeWindow
     ): void {
         $cacheKey = "security:denials:ip:{$ipAddress}";
+        /** @var list<array{timestamp: int, user_id: int|string|null, path: string, status: int}> $denials */
         $denials = Cache::get($cacheKey, []);
 
         // Agregar denegación actual
         $denials[] = [
-            'timestamp' => now()->timestamp,
+            'timestamp' => now()->getTimestamp(),
             'user_id' => Actor::id(),
             'path' => $request->path(),
             'status' => $statusCode,
@@ -226,7 +225,7 @@ class SecurityLoggerMiddleware
 
         // Filtrar denegaciones dentro de la ventana de tiempo
         $recentDenials = array_filter($denials, function ($denial) use ($timeWindow) {
-            return (now()->timestamp - $denial['timestamp']) <= $timeWindow;
+            return (now()->getTimestamp() - $denial['timestamp']) <= $timeWindow;
         });
 
         // Actualizar cache
@@ -261,12 +260,10 @@ class SecurityLoggerMiddleware
 
     /**
      * Detectar comportamiento anormal
-     *
-     * @param  mixed  $user
      */
     protected function detectAbnormalBehavior(
         Request $request,
-        $user,
+        ?User $user,
         string $ipAddress,
         int $statusCode
     ): void {
@@ -275,7 +272,7 @@ class SecurityLoggerMiddleware
 
         // Detectar múltiples IPs para el mismo usuario (si está autenticado)
         if ($user) {
-            $this->detectMultipleIpsForUser($user->id, $ipAddress, $request);
+            $this->detectMultipleIpsForUser((string) $user->id, $ipAddress, $request);
         }
     }
 
@@ -285,13 +282,14 @@ class SecurityLoggerMiddleware
     protected function detectRapidRequests(string $ipAddress, Request $request): void
     {
         $cacheKey = "security:rapid_requests:{$ipAddress}";
+        /** @var list<int> $requests */
         $requests = Cache::get($cacheKey, []);
 
-        $requests[] = now()->timestamp;
+        $requests[] = now()->getTimestamp();
 
         // Filtrar requests en los últimos 10 segundos
         $recentRequests = array_filter($requests, function ($timestamp) {
-            return (now()->timestamp - $timestamp) <= 10;
+            return (now()->getTimestamp() - $timestamp) <= 10;
         });
 
         Cache::put($cacheKey, array_values($recentRequests), 10);
@@ -318,12 +316,15 @@ class SecurityLoggerMiddleware
     protected function detectMultipleIpsForUser(string $userId, string $ipAddress, Request $request): void
     {
         $cacheKey = "security:user_ips:{$userId}";
+        /** @var list<array{ip: string, first_seen: int}> $ips */
         $ips = Cache::get($cacheKey, []);
 
-        if (! in_array($ipAddress, $ips)) {
+        // Se compara con las IPs guardadas (no con las filas): si no, la misma IP se añadía en cada petición y a la
+        // cuarta saltaba la alerta de «varias IPs» sin que hubiera más de una.
+        if (! in_array($ipAddress, array_column($ips, 'ip'), true)) {
             $ips[] = [
                 'ip' => $ipAddress,
-                'first_seen' => now()->timestamp,
+                'first_seen' => now()->getTimestamp(),
             ];
         }
 
@@ -334,7 +335,7 @@ class SecurityLoggerMiddleware
         // Si hay más de 3 IPs diferentes en menos de 1 hora, es sospechoso
         if (count($ips) > 3) {
             $recentIps = array_filter($ips, function ($ipData) {
-                return (now()->timestamp - $ipData['first_seen']) <= 3600;
+                return (now()->getTimestamp() - $ipData['first_seen']) <= 3600;
             });
 
             if (count($recentIps) > 3) {
@@ -354,23 +355,22 @@ class SecurityLoggerMiddleware
 
     /**
      * Detectar intentos de fuerza bruta
-     *
-     * @param  mixed  $user
      */
-    protected function detectBruteForceAttempts(string $ipAddress, $user, Request $request): void
+    protected function detectBruteForceAttempts(string $ipAddress, ?User $user, Request $request): void
     {
         $cacheKey = "security:brute_force:{$ipAddress}";
+        /** @var list<array{timestamp: int, path: string, user_id: int|string|null}> $attempts */
         $attempts = Cache::get($cacheKey, []);
 
         $attempts[] = [
-            'timestamp' => now()->timestamp,
+            'timestamp' => now()->getTimestamp(),
             'path' => $request->path(),
             'user_id' => $user?->id,
         ];
 
         // Filtrar intentos en los últimos 15 minutos
         $recentAttempts = array_filter($attempts, function ($attempt) {
-            return (now()->timestamp - $attempt['timestamp']) <= 900; // 15 minutos
+            return (now()->getTimestamp() - $attempt['timestamp']) <= 900; // 15 minutos
         });
 
         Cache::put($cacheKey, array_values($recentAttempts), 900);
@@ -398,23 +398,22 @@ class SecurityLoggerMiddleware
 
     /**
      * Detectar escalada de privilegios
-     *
-     * @param  mixed  $user
      */
-    protected function detectPrivilegeEscalation(string $ipAddress, $user, Request $request): void
+    protected function detectPrivilegeEscalation(string $ipAddress, ?User $user, Request $request): void
     {
         $cacheKey = "security:privilege_escalation:{$ipAddress}";
+        /** @var list<array{timestamp: int, path: string, user_id: int|string|null}> $attempts */
         $attempts = Cache::get($cacheKey, []);
 
         $attempts[] = [
-            'timestamp' => now()->timestamp,
+            'timestamp' => now()->getTimestamp(),
             'path' => $request->path(),
             'user_id' => $user?->id,
         ];
 
         // Filtrar intentos en los últimos 30 minutos
         $recentAttempts = array_filter($attempts, function ($attempt) {
-            return (now()->timestamp - $attempt['timestamp']) <= 1800; // 30 minutos
+            return (now()->getTimestamp() - $attempt['timestamp']) <= 1800; // 30 minutos
         });
 
         Cache::put($cacheKey, array_values($recentAttempts), 1800);

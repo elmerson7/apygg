@@ -40,7 +40,7 @@ class LocaleResolver implements LocaleResolverInterface
 
         return is_string($currency) && in_array($currency, $this->supportedCurrencies(), true)
             ? $currency
-            : (string) config('i18n.default_currency', 'USD');
+            : $this->configString('i18n.default_currency', 'USD');
     }
 
     public function localeFor(?User $user, ?Tenant $tenant = null): string
@@ -58,7 +58,7 @@ class LocaleResolver implements LocaleResolverInterface
 
         return $this->validTimezone($user?->timezone)
             ?? $this->validTimezone($tenant?->timezone)
-            ?? $this->validTimezone((string) config('i18n.default_timezone', 'UTC'))
+            ?? $this->validTimezone($this->configString('i18n.default_timezone', 'UTC'))
             ?? 'UTC';
     }
 
@@ -72,7 +72,7 @@ class LocaleResolver implements LocaleResolverInterface
 
     public function defaultLocale(): string
     {
-        $default = (string) config('i18n.default_locale', 'es');
+        $default = $this->configString('i18n.default_locale', 'es');
 
         return in_array($default, $this->supportedLocales(), true) ? $default : $this->supportedLocales()[0];
     }
@@ -132,9 +132,19 @@ class LocaleResolver implements LocaleResolverInterface
      */
     public function supportedCurrencies(): array
     {
+        /** @var list<string> $known */
         $known = array_keys((array) config('currencies.exponents', []));
+        /** @var list<string> $allowed */
         $allowed = (array) config('i18n.currencies', []);
 
         return array_values($allowed === [] ? $known : array_intersect($allowed, $known));
+    }
+
+    private function configString(string $key, string $default = ''): string
+    {
+        /** @var string|null $value */
+        $value = config($key, $default);
+
+        return (string) $value;
     }
 }

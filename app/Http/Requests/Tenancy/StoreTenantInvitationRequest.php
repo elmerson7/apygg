@@ -21,6 +21,8 @@ class StoreTenantInvitationRequest extends BaseFormRequest
 
     public function role(): string
     {
-        return (string) ($this->validated('role') ?? TenantRoles::default());
+        $role = $this->validated('role');
+
+        return is_string($role) ? $role : TenantRoles::default();
     }
 }

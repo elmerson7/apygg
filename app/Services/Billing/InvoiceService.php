@@ -14,6 +14,7 @@ use App\Enums\PaymentStatus;
 use App\Events\Billing\InvoiceIssued;
 use App\Events\Billing\InvoicePaid;
 use App\Exceptions\BillingException;
+use App\Helpers\Cfg;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\Payment;
@@ -56,7 +57,7 @@ class InvoiceService implements InvoiceServiceInterface
         }
 
         /** @var numeric-string $rate */
-        $rate = (string) config('billing.tax.rate', '0');
+        $rate = Cfg::string('billing.tax.rate', '0');
         $tax = $subtotal->isPositive() && bccomp($rate, '0', 6) > 0 ? $subtotal->percentage($rate, Rounding::HalfUp) : Money::zero($currency);
 
         $invoice = new Invoice;
@@ -71,11 +72,11 @@ class InvoiceService implements InvoiceServiceInterface
             'tax' => $tax,
             'total' => $subtotal->add($tax),
             'tax_rate' => $rate,
-            'tax_label' => (string) config('billing.tax.label', ''),
+            'tax_label' => Cfg::string('billing.tax.label', ''),
             'period_start' => $periodStart,
             'period_end' => $periodEnd,
             'issued_at' => now(),
-            'due_at' => now()->addDays((int) config('billing.invoice.due_days', 0)),
+            'due_at' => now()->addDays(Cfg::int('billing.invoice.due_days', 0)),
             'metadata' => $metadata === [] ? null : $metadata,
         ])->save();
 
@@ -171,7 +172,9 @@ class InvoiceService implements InvoiceServiceInterface
                 throw $pending->status === PaymentStatus::RequiresAction || $pending->claimed_until?->isFuture() ? BillingException::paymentInProgress() : BillingException::paymentPending();
             }
 
-            $attempt = (int) Payment::query()->where('invoice_id', $invoice->id)->max('attempt') + 1;
+            /** @var int|string|null $maxAttempt */
+            $maxAttempt = Payment::query()->where('invoice_id', $invoice->id)->max('attempt');
+            $attempt = (int) $maxAttempt + 1;
 
             $payment = new Payment;
             $payment->forceFill([
@@ -228,7 +231,7 @@ class InvoiceService implements InvoiceServiceInterface
     {
         $this->assertNumberingScope();
 
-        $name = (string) config('billing.invoice.sequence', 'billing_invoice');
+        $name = Cfg::string('billing.invoice.sequence', 'billing_invoice');
 
         if ($this->numberingScope() === 'global') {
             // Una numeración para toda la plataforma: la reserva se hace "sin tenant" (secuencia global).

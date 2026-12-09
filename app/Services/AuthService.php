@@ -61,9 +61,16 @@ class AuthService implements AuthServiceInterface
         protected TwoFactorServiceInterface $twoFactor,
         protected EmailVerificationServiceInterface $emailVerification
     ) {
-        $this->maxAttempts = (int) config('auth.login.max_attempts', 5);
-        $this->maxAttemptsPerIdentity = (int) config('auth.login.max_attempts_per_identity', 10);
-        $this->lockoutTime = (int) config('auth.login.lockout_minutes', 15);
+        /** @var int|string $maxAttempts */
+        $maxAttempts = config('auth.login.max_attempts', 5);
+        /** @var int|string $maxAttemptsPerIdentity */
+        $maxAttemptsPerIdentity = config('auth.login.max_attempts_per_identity', 10);
+        /** @var int|string $lockoutMinutes */
+        $lockoutMinutes = config('auth.login.lockout_minutes', 15);
+
+        $this->maxAttempts = (int) $maxAttempts;
+        $this->maxAttemptsPerIdentity = (int) $maxAttemptsPerIdentity;
+        $this->lockoutTime = (int) $lockoutMinutes;
     }
 
     /**
@@ -78,7 +85,9 @@ class AuthService implements AuthServiceInterface
      */
     public function authenticate(array $credentials, ?string $ipAddress = null): ?array
     {
+        /** @var string|null $login */
         $login = $credentials['login'] ?? null;
+        /** @var string|null $password */
         $password = $credentials['password'] ?? null;
 
         if (! $login || ! $password) {
@@ -352,7 +361,9 @@ class AuthService implements AuthServiceInterface
                 $this->tokenService->revokeToken($refreshToken);
                 $tokens = $this->startSession($user, request()->ip());
             } else {
-                $presentedJti = (string) ($claims['jti'] ?? '');
+                /** @var int|string $jti */
+                $jti = $claims['jti'] ?? '';
+                $presentedJti = (string) $jti;
                 $newJti = $this->sessions->newRefreshJti();
                 $tokens = $this->tokenService->generateSessionTokens($user, $sid, $newJti);
 
@@ -581,9 +592,13 @@ class AuthService implements AuthServiceInterface
      */
     public function getRemainingAttempts(string $identifier, ?string $ipAddress = null): int
     {
-        $byIdentity = $this->maxAttemptsPerIdentity - (int) RateLimiter::attempts($this->getAttemptsKey($identifier));
+        /** @var int|null $identityAttempts */
+        $identityAttempts = RateLimiter::attempts($this->getAttemptsKey($identifier));
+        $byIdentity = $this->maxAttemptsPerIdentity - (int) $identityAttempts;
+        /** @var int|null $ipAttempts */
+        $ipAttempts = $ipAddress !== null ? RateLimiter::attempts($this->getAttemptsKey($identifier, $ipAddress)) : null;
         $byIp = $ipAddress !== null
-            ? $this->maxAttempts - (int) RateLimiter::attempts($this->getAttemptsKey($identifier, $ipAddress))
+            ? $this->maxAttempts - (int) $ipAttempts
             : $byIdentity;
 
         return max(0, min($byIdentity, $byIp));

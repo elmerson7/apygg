@@ -80,6 +80,7 @@ class LlmArea extends Model
             $model = is_array($fallback) ? ($fallback['model'] ?? null) : null;
 
             if (is_string($model) && $model !== '') {
+                /** @var array{provider?: scalar|null} $fallback */
                 $chain[] = [
                     'provider' => (string) ($fallback['provider'] ?? $this->primary_provider),
                     'model' => $model,

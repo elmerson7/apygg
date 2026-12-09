@@ -16,9 +16,16 @@ use Illuminate\Support\Facades\Broadcast;
 */
 
 // No hay canales públicos: todo canal exige autenticación (JWT en POST /broadcasting/auth). Los eventos propios
-// de cada proyecto van por `private-user.{id}`, `tenant.{id}` (presencia) o canales privados nuevos aquí.
+// de cada proyecto van por `user.{id}`, `tenant.{id}` (presencia) o canales privados nuevos aquí.
 
-// Canal privado por usuario (requiere autenticación JWT)
+// Canal privado por usuario (requiere autenticación JWT). El cliente se suscribe con
+// `echo.private('user.{id}')` (Echo antepone `private-`; el servidor normaliza el prefijo).
+Broadcast::channel('user.{userId}', function ($user, $userId) {
+    return (string) $user->id === (string) $userId;
+});
+
+// OBSOLETO: alias de `user.{userId}`. Con Echo obligaba a pedir `private-private-user.{id}`. Se mantiene para
+// clientes ya publicados; usa `user.{userId}` (ver docs/websockets.md).
 Broadcast::channel('private-user.{userId}', function ($user, $userId) {
     return (string) $user->id === (string) $userId;
 });

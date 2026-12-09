@@ -76,6 +76,7 @@ class SyncSearchIndexesCommand extends Command
     private function meilisearchIsAvailable(): bool
     {
         try {
+            /** @var scalar|null $host */
             $host = config('scout.meilisearch.host');
             $ch = curl_init($host.'/health');
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -95,7 +96,11 @@ class SyncSearchIndexesCommand extends Command
     {
         $this->info('Configurando Meilisearch settings...');
 
-        $client = new Client(config('scout.meilisearch.host'), config('scout.meilisearch.key'));
+        /** @var string $host */
+        $host = config('scout.meilisearch.host');
+        /** @var string|null $key */
+        $key = config('scout.meilisearch.key');
+        $client = new Client($host, $key);
         $index = $client->index('users');
 
         $index->updateSearchableAttributes([

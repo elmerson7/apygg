@@ -16,9 +16,17 @@ class EditFeatureFlag extends EditRecord
 {
     protected static string $resource = FeatureFlagResource::class;
 
+    private function flagKey(Model $record): string
+    {
+        /** @var scalar|null $key */
+        $key = $record->getAttribute('key');
+
+        return (string) $key;
+    }
+
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        $done = Failure::guard(fn (): array => app(FeatureFlagServiceInterface::class)->setFlag((string) $record->getAttribute('key'), $data));
+        $done = Failure::guard(fn (): array => app(FeatureFlagServiceInterface::class)->setFlag($this->flagKey($record), $data));
 
         if ($done === null) {
             throw new Halt;
@@ -39,7 +47,7 @@ class EditFeatureFlag extends EditRecord
                     Gate::authorize('delete', $this->record);
 
                     $done = Failure::guard(function (): true {
-                        app(FeatureFlagServiceInterface::class)->resetFlag((string) $this->getRecord()->getAttribute('key'));
+                        app(FeatureFlagServiceInterface::class)->resetFlag($this->flagKey($this->getRecord()));
 
                         return true;
                     });

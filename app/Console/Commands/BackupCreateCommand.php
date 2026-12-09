@@ -55,6 +55,7 @@ class BackupCreateCommand extends Command
             // Backup de base de datos
             if ($backupDatabase) {
                 $this->info('Creando backup de base de datos...');
+                /** @var array{filename: string, path: string, size_mb: float, compressed: bool, remote_uploaded?: bool, remote_path?: string, remote_upload_error?: string} $backupInfo */
                 $backupInfo = $backups->createDatabaseBackup($compress, $uploadToRemote);
 
                 $this->line("  ✓ Backup creado: {$backupInfo['filename']}");
@@ -63,7 +64,7 @@ class BackupCreateCommand extends Command
                 $this->line("  ✓ Ubicación local: {$backupInfo['path']}");
 
                 if ($backupInfo['remote_uploaded'] ?? false) {
-                    $this->line("  ✓ Subido a S3: {$backupInfo['remote_path']}");
+                    $this->line('  ✓ Subido a S3: '.($backupInfo['remote_path'] ?? ''));
                 } elseif (isset($backupInfo['remote_upload_error'])) {
                     $this->warn("  ⚠ No se pudo subir a S3: {$backupInfo['remote_upload_error']}");
                     $this->line('  ℹ Backup guardado en storage local como respaldo');

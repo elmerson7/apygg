@@ -103,7 +103,10 @@ trait HasApiTokens
      */
     public function revokeAllApiKeys(): int
     {
-        return $this->apiKeys()->delete();
+        /** @var int $deleted */
+        $deleted = $this->apiKeys()->delete();
+
+        return $deleted;
     }
 
     /**

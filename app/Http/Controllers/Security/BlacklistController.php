@@ -40,7 +40,7 @@ class BlacklistController extends Controller
 
     public function store(StoreBlacklistRequest $request): JsonResponse
     {
-        $reason = $this->audit->requireReason('user.block', (string) $request->validated('reason'));
+        $reason = $this->audit->requireReason('user.block', $request->string('reason')->toString());
 
         $entry = $this->security->blockIdentity($request->validated(), $this->authUser($request)->id);
 
@@ -55,7 +55,9 @@ class BlacklistController extends Controller
 
     public function destroy(Request $request, Blacklist $blacklist): JsonResponse
     {
-        $reason = $this->audit->requireReason('user.unblock', $request->input('reason'));
+        /** @var string|null $reasonInput */
+        $reasonInput = $request->input('reason');
+        $reason = $this->audit->requireReason('user.unblock', $reasonInput);
 
         $blacklist->delete();
 

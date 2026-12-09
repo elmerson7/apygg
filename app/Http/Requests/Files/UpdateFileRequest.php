@@ -30,6 +30,9 @@ class UpdateFileRequest extends BaseFormRequest
      */
     public function rules(): array
     {
+        /** @var array<string, mixed> $storagePaths */
+        $storagePaths = config('files.storage_paths', []);
+
         return [
             'name' => [
                 'sometimes',
@@ -45,7 +48,7 @@ class UpdateFileRequest extends BaseFormRequest
             'category' => [
                 'sometimes',
                 'string',
-                'in:'.implode(',', array_keys(config('files.storage_paths', []))),
+                'in:'.implode(',', array_keys($storagePaths)),
             ],
             'is_public' => [
                 'sometimes',

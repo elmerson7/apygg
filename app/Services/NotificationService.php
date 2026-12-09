@@ -43,7 +43,9 @@ class NotificationService implements NotificationServiceInterface
     {
         NotificationType::find($type); // falla ya (422) si el tipo no está declarado
 
-        $recipients = $users instanceof User ? [$users] : collect($users)->all();
+        /** @var iterable<int|string, User> $iterable */
+        $iterable = $users;
+        $recipients = $users instanceof User ? [$users] : collect($iterable)->all();
 
         if ($recipients === []) {
             return;

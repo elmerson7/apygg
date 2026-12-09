@@ -62,13 +62,16 @@ class PlanCatalog implements PlanCatalogInterface
 
             foreach ($declared as $code => $definition) {
                 $code = (string) $code;
+                /** @var array{description?: string|null, public?: bool, trial_days?: int|string, sort?: int|string, prices?: array<string, array<string, int|string>>} $definition */
                 $definition = (array) $definition;
+                /** @var string|null $declaredName */
+                $declaredName = config("plans.plans.{$code}.name");
 
                 $plan = Plan::query()->where('code', $code)->first() ?? new Plan(['code' => $code]);
                 $existed = $plan->exists;
 
                 $plan->fill([
-                    'name' => (string) (config("plans.plans.{$code}.name") ?? ucfirst($code)),
+                    'name' => (string) ($declaredName ?? ucfirst($code)),
                     'description' => $definition['description'] ?? null,
                     'is_public' => (bool) ($definition['public'] ?? true),
                     'is_active' => true,

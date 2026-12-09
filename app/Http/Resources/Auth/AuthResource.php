@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources\Auth;
 
+use App\Helpers\Cfg;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -14,7 +16,9 @@ class AuthResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $user = $this->resource['user'];
+        /** @var array{user: User, access_token: string, token_type?: string, expires_in?: int, refresh_token?: string} $payload */
+        $payload = $this->resource;
+        $user = $payload['user'];
 
         $data = [
             'user' => [
@@ -24,14 +28,14 @@ class AuthResource extends JsonResource
                 'email' => $user->email,
                 'email_verified_at' => $user->email_verified_at?->toIso8601String(),
             ],
-            'access_token' => $this->resource['access_token'],
-            'token_type' => $this->resource['token_type'] ?? 'bearer',
+            'access_token' => $payload['access_token'],
+            'token_type' => $payload['token_type'] ?? 'bearer',
             /** @var int */
-            'expires_in' => $this->resource['expires_in'] ?? config('jwt.ttl') * 60,
+            'expires_in' => $payload['expires_in'] ?? Cfg::int('jwt.ttl') * 60,
         ];
 
-        if (isset($this->resource['refresh_token'])) {
-            $data['refresh_token'] = $this->resource['refresh_token'];
+        if (isset($payload['refresh_token'])) {
+            $data['refresh_token'] = $payload['refresh_token'];
         }
 
         return $data;

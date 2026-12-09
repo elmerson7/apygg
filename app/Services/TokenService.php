@@ -77,6 +77,7 @@ class TokenService implements TokenServiceInterface
     {
         try {
             // Refresh token con expiración más larga
+            /** @var int $refreshTtl */
             $refreshTtl = config('jwt.refresh_ttl', 20160); // Por defecto 14 días (en minutos)
 
             // Guardar TTL original
@@ -317,7 +318,7 @@ class TokenService implements TokenServiceInterface
         try {
             $claims = $this->jwtAuth->setToken($refreshToken)->getPayload()->toArray();
 
-            if (($claims['type'] ?? null) !== 'refresh' || (string) ($claims['sub'] ?? '') !== (string) $user->getKey()) {
+            if (($claims['type'] ?? null) !== 'refresh' || (is_scalar($claims['sub'] ?? null) ? (string) $claims['sub'] : '') !== (string) $user->id) {
                 return false;
             }
 
@@ -484,7 +485,10 @@ class TokenService implements TokenServiceInterface
      */
     public function getTokenExpiration(): int
     {
-        return config('jwt.ttl', 60) * 60; // Convertir minutos a segundos
+        /** @var int $ttl */
+        $ttl = config('jwt.ttl', 60);
+
+        return $ttl * 60; // Convertir minutos a segundos
     }
 
     /**
@@ -494,7 +498,10 @@ class TokenService implements TokenServiceInterface
      */
     public function getRefreshTokenExpiration(): int
     {
-        return config('jwt.refresh_ttl', 20160) * 60; // Convertir minutos a segundos
+        /** @var int $ttl */
+        $ttl = config('jwt.refresh_ttl', 20160);
+
+        return $ttl * 60; // Convertir minutos a segundos
     }
 
     /**

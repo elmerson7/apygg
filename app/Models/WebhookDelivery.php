@@ -2,15 +2,21 @@
 
 namespace App\Models;
 
+use App\Helpers\Cfg;
 use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * WebhookDelivery Model
  *
  * Modelo para tracking de entregas de webhooks.
- * Registra cada intento de entrega de un webhook.
+ * Registra cada intento de entrega de un webhook. *
+ * Las marcas de tiempo existen siempre una vez guardado (timestamps de Eloquent).
+ *
+ * @property-read Carbon $created_at
+ * @property-read Carbon $updated_at
  */
 class WebhookDelivery extends Model
 {
@@ -191,7 +197,7 @@ class WebhookDelivery extends Model
         return $this->update([
             'status' => self::STATUS_SUCCESS,
             'response_code' => $responseCode,
-            'response_body' => $responseBody !== null ? mb_substr($responseBody, 0, (int) config('webhooks.max_response_body', 1000)) : null,
+            'response_body' => $responseBody !== null ? mb_substr($responseBody, 0, Cfg::int('webhooks.max_response_body', 1000)) : null,
             'delivered_at' => now(),
         ]);
     }

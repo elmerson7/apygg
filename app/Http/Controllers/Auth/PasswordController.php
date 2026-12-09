@@ -25,6 +25,7 @@ class PasswordController extends Controller
      */
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
+        /** @var array{email: string, reset_url?: string|null} $validated */
         $validated = $request->validated();
         $email = $validated['email'];
         $resetUrl = $validated['reset_url'] ?? null;
@@ -32,7 +33,8 @@ class PasswordController extends Controller
         // Límite por email (además del de IP): no se puede inundar de
         // correos a una víctima. Se ignora en silencio para no dar pistas.
         $key = 'forgot-password:'.sha1(mb_strtolower($email));
-        $limite = (int) config('auth.password_reset_per_email_per_hour', 3);
+        /** @var int $limite */
+        $limite = config('auth.password_reset_per_email_per_hour', 3);
 
         if (RateLimiter::attempt($key, $limite, fn () => true, 3600)) {
             // Siempre se despacha, exista o no la cuenta: la respuesta y su
@@ -57,6 +59,7 @@ class PasswordController extends Controller
      */
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
+        /** @var array{email: string, token: string, password: string} $validated */
         $validated = $request->validated();
         $email = $validated['email'];
 
@@ -85,6 +88,7 @@ class PasswordController extends Controller
             return $this->sendError('Usuario no autenticado', 401);
         }
 
+        /** @var array{current_password: string, password: string} $validated */
         $validated = $request->validated();
 
         $success = $this->passwordService->changePassword($user, $validated['current_password'], $validated['password']);

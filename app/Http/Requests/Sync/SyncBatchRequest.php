@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Sync;
 
+use App\Helpers\Cfg;
 use App\Http\Requests\BaseFormRequest;
 
 /**
@@ -15,10 +16,10 @@ class SyncBatchRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $needsKey = (bool) config('offline-sync.require_idempotency_key', true);
+        $needsKey = Cfg::bool('offline-sync.require_idempotency_key', true);
 
         return [
-            'operations' => ['required', 'array', 'min:1', 'max:'.max(1, (int) config('offline-sync.max_operations', 100))],
+            'operations' => ['required', 'array', 'min:1', 'max:'.max(1, Cfg::int('offline-sync.max_operations', 100))],
             'operations.*' => ['array'],
             'operations.*.idempotency_key' => [$needsKey ? 'required' : 'nullable', 'string', 'max:200', 'regex:/^[\x21-\x7E]+$/', 'distinct'],
             'operations.*.resource' => ['required', 'string', 'max:64'],

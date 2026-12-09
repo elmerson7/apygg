@@ -74,7 +74,9 @@ class EnforceImpersonation
             return;
         }
 
-        $header = (string) config('multi-tenancy.resolution.header', 'X-Tenant');
+        /** @var string|null $configuredHeader */
+        $configuredHeader = config('multi-tenancy.resolution.header', 'X-Tenant');
+        $header = (string) $configuredHeader;
         $sent = $request->headers->get($header);
 
         if (is_string($sent) && trim($sent) !== '' && trim($sent) !== (string) $tenantId) {

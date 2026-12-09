@@ -8,6 +8,7 @@ use App\Filament\Resources\Mail\MailSuppressions\Pages\CreateMailSuppression;
 use App\Filament\Resources\Mail\MailSuppressions\Pages\ListMailSuppressions;
 use App\Filament\Support\Failure;
 use App\Filament\Support\Pretty;
+use App\Helpers\Cfg;
 use App\Models\Mail\MailSuppression;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -87,7 +88,7 @@ class MailSuppressionResource extends Resource
                     ->label('Quitar')->icon('heroicon-o-trash')->color('danger')
                     ->modalHeading('Quitar de la lista de supresión')
                     ->modalDescription('Volverán a enviarse correos a esta dirección.')
-                    ->schema([Textarea::make('reason')->label('Motivo')->required()->maxLength((int) config('audit.reason_max_length', 500))])
+                    ->schema([Textarea::make('reason')->label('Motivo')->required()->maxLength(Cfg::int('audit.reason_max_length', 500))])
                     ->visible(fn (MailSuppression $record): bool => Gate::allows('delete', $record))
                     ->action(function (MailSuppression $record, array $data): void {
                         Gate::authorize('delete', $record);

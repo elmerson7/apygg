@@ -11,6 +11,7 @@ use App\Exceptions\FileTooLargeForPlanException;
 use App\Exceptions\PlanLimitReachedException;
 use App\Exceptions\PublicSharingDisabledException;
 use App\Exceptions\StorageQuotaExceededException;
+use App\Helpers\Cfg;
 use App\Models\File;
 use App\Models\FileUploadIntent;
 use App\Support\Tenancy\TenantContext;
@@ -121,7 +122,7 @@ class FileService implements FileServiceInterface
      */
     public function storagePrefix(): string
     {
-        return trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '', (string) config('files.prefix', '')), '.');
+        return trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '', Cfg::string('files.prefix', '')), '.');
     }
 
     public function ensureFileSizeAllowed(int $bytes): void
@@ -209,8 +210,8 @@ class FileService implements FileServiceInterface
     public function diskFor(bool $isPublic): string
     {
         return $isPublic
-            ? (string) config('files.disks.public', 'public')
-            : (string) config('files.disks.private', 'local');
+            ? Cfg::string('files.disks.public', 'public')
+            : Cfg::string('files.disks.private', 'local');
     }
 
     /**
@@ -286,7 +287,7 @@ class FileService implements FileServiceInterface
      */
     public function temporaryDownloadUrl(File $file, ?int $minutes = null): ?string
     {
-        $minutes = $minutes ?? (int) config('files.temporary_url_minutes', 15);
+        $minutes = $minutes ?? Cfg::int('files.temporary_url_minutes', 15);
         $expiresAt = now()->addMinutes($minutes);
 
         if (config("filesystems.disks.{$file->disk}.driver") === 's3') {
@@ -306,7 +307,9 @@ class FileService implements FileServiceInterface
         $params = ['id' => $file->id];
 
         if (app(TenantContext::class)->enabled()) {
-            $params['tenant'] = (int) $file->getAttribute('tenant_id');
+            /** @var int|string|null $fileTenantId */
+            $fileTenantId = $file->getAttribute('tenant_id');
+            $params['tenant'] = (int) $fileTenantId;
         }
 
         return URL::temporarySignedRoute('files.signed', $expiresAt, $params);
@@ -327,11 +330,14 @@ class FileService implements FileServiceInterface
      */
     public function detectType(string $mimeType): string
     {
+        /** @var list<string> $archiveMimes */
+        $archiveMimes = config('files.allowed_mimes.archive', []);
+
         return match (true) {
             str_starts_with($mimeType, 'image/') => 'image',
             str_starts_with($mimeType, 'video/') => 'video',
             str_starts_with($mimeType, 'audio/') => 'audio',
-            in_array($mimeType, config('files.allowed_mimes.archive', []), true) => 'archive',
+            in_array($mimeType, $archiveMimes, true) => 'archive',
             str_starts_with($mimeType, 'application/'), str_starts_with($mimeType, 'text/') => 'document',
             default => 'other',
         };
@@ -437,8 +443,9 @@ class FileService implements FileServiceInterface
     protected function buildS3Url(string $path): string
     {
         $path = ltrim($path, '/');
-        $baseUrl = rtrim(config('filesystems.disks.s3.url', ''), '/');
-        $endpoint = rtrim(config('filesystems.disks.s3.endpoint', ''), '/');
+        $baseUrl = rtrim(Cfg::string('filesystems.disks.s3.url', ''), '/');
+        $endpoint = rtrim(Cfg::string('filesystems.disks.s3.endpoint', ''), '/');
+        /** @var string $bucket */
         $bucket = config('filesystems.disks.s3.bucket', '');
         $usePathStyle = config('filesystems.disks.s3.use_path_style_endpoint', true);
 
@@ -552,8 +559,13 @@ class FileService implements FileServiceInterface
         $mime = (string) $file->getMimeType();
         $clientExtension = strtolower($file->getClientOriginalExtension());
 
-        if (in_array($mime, config('files.blocked_mimes', []), true)
-            || in_array($clientExtension, config('files.blocked_extensions', []), true)) {
+        /** @var list<string> $blockedMimes */
+        $blockedMimes = config('files.blocked_mimes', []);
+        /** @var list<string> $blockedExtensions */
+        $blockedExtensions = config('files.blocked_extensions', []);
+
+        if (in_array($mime, $blockedMimes, true)
+            || in_array($clientExtension, $blockedExtensions, true)) {
             throw BusinessLogicException::ruleViolation('Tipo de archivo no permitido.');
         }
 
@@ -562,12 +574,16 @@ class FileService implements FileServiceInterface
             throw BusinessLogicException::ruleViolation('El archivo excede el tamaño máximo permitido.');
         }
 
-        $allAllowedMimes = array_unique(array_merge(...array_values(config('files.allowed_mimes', []))));
+        /** @var array<string, list<string>> $allowedMimes */
+        $allowedMimes = config('files.allowed_mimes', []);
+        $allAllowedMimes = array_unique(array_merge(...array_values($allowedMimes)));
         if (! in_array($mime, $allAllowedMimes, true)) {
             throw BusinessLogicException::ruleViolation('Tipo de archivo no permitido.');
         }
 
-        $allAllowedExtensions = array_unique(array_merge(...array_values(config('files.allowed_extensions', []))));
+        /** @var array<string, list<string>> $allowedExtensions */
+        $allowedExtensions = config('files.allowed_extensions', []);
+        $allAllowedExtensions = array_unique(array_merge(...array_values($allowedExtensions)));
         if (! in_array($clientExtension, $allAllowedExtensions, true)) {
             throw BusinessLogicException::ruleViolation('Extensión de archivo no permitida.');
         }
@@ -591,7 +607,7 @@ class FileService implements FileServiceInterface
 
         $path = (string) $file->getRealPath();
         $info = @getimagesize($path);
-        $maxPixels = (int) config('files.image_reencode.max_megapixels', 40) * 1000000;
+        $maxPixels = Cfg::int('files.image_reencode.max_megapixels', 40) * 1000000;
 
         // Se mira antes de decodificar: GD reserva ~4 bytes por píxel y una imagen gigante agotaría la memoria.
         if ($info === false || $maxPixels < $info[0] * $info[1]) {
@@ -604,7 +620,7 @@ class FileService implements FileServiceInterface
             throw BusinessLogicException::ruleViolation('La imagen está dañada o es demasiado grande para procesarla.');
         }
 
-        $quality = (int) config('files.image_reencode.quality', 90);
+        $quality = Cfg::int('files.image_reencode.quality', 90);
 
         imagesavealpha($image, true); // conserva la transparencia de PNG/WebP
 

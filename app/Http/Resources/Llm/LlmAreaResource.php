@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 
 /**
  * @mixin LlmArea
+ *
+ * @property LlmArea $resource
  */
 class LlmAreaResource extends BaseResource
 {

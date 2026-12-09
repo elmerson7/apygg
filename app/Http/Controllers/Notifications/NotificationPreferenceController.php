@@ -22,10 +22,15 @@ class NotificationPreferenceController extends Controller
 
     public function update(UpdateNotificationPreferencesRequest $request): JsonResponse
     {
+        /** @var list<array{type: string, channel: string, enabled: bool}> $items */
+        $items = $request->validated('preferences', []);
+        /** @var array{enabled?: bool, start?: string|null, end?: string|null}|null $quietHours */
+        $quietHours = $request->validated('quiet_hours');
+
         $this->preferences->update(
             $this->authUser($request),
-            $request->validated('preferences', []),
-            $request->validated('quiet_hours'),
+            $items,
+            $quietHours,
         );
 
         return $this->sendSuccess($this->preferences->forUser($this->authUser($request)), 'Preferencias actualizadas');

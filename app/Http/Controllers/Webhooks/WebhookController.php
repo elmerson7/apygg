@@ -83,7 +83,7 @@ class WebhookController extends Controller
     public function rotateSecret(Request $request, string $id): JsonResponse
     {
         $webhook = Webhook::where('user_id', $this->authUser($request)->id)->findOrFail($id);
-        $gracePeriodDays = (int) $request->input('grace_period_days', 7);
+        $gracePeriodDays = $request->integer('grace_period_days', 7);
         $result = $webhook->rotateSecret($gracePeriodDays);
 
         return $this->sendSuccess([

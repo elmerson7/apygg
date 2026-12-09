@@ -33,8 +33,10 @@ class HmacSignatureVerifier implements InspectsWebhookSignatureInterface
 
     public function inspect(Request $request, string $secret): ?string
     {
-        $header = (string) ($this->options['header'] ?? 'X-Signature');
-        $timestampHeader = $this->options['timestamp_header'] ?? null;
+        /** @var array{header?: scalar|null, timestamp_header?: scalar|null, tolerance?: scalar|null, signed_payload?: scalar|null, prefix?: scalar|null, encoding?: mixed} $options */
+        $options = $this->options;
+        $header = (string) ($options['header'] ?? 'X-Signature');
+        $timestampHeader = $options['timestamp_header'] ?? null;
         $received = (string) $request->header($header, '');
 
         if ($received === '') {
@@ -53,15 +55,15 @@ class HmacSignatureVerifier implements InspectsWebhookSignatureInterface
                 return self::INVALID;
             }
 
-            if (abs(time() - (int) $timestamp) > (int) ($this->options['tolerance'] ?? 300)) {
+            if (abs(time() - (int) $timestamp) > (int) ($options['tolerance'] ?? 300)) {
                 return self::EXPIRED;
             }
         }
 
-        $template = (string) ($this->options['signed_payload'] ?? ($timestampHeader ? '{timestamp}.{body}' : '{body}'));
+        $template = (string) ($options['signed_payload'] ?? ($timestampHeader ? '{timestamp}.{body}' : '{body}'));
         $signed = strtr($template, ['{timestamp}' => $timestamp, '{body}' => $request->getContent()]);
-        $prefix = (string) ($this->options['prefix'] ?? '');
-        $base64 = ($this->options['encoding'] ?? 'hex') === 'base64';
+        $prefix = (string) ($options['prefix'] ?? '');
+        $base64 = ($options['encoding'] ?? 'hex') === 'base64';
 
         $candidates = array_filter(preg_split('/[\s,]+/', $received) ?: []);
 

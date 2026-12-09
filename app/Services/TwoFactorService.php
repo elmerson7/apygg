@@ -122,7 +122,7 @@ class TwoFactorService implements TwoFactorServiceInterface
 
     public function startChallenge(User $user): array
     {
-        $ttl = max(1, (int) config('auth.two_factor.challenge_ttl_minutes', 5));
+        $ttl = max(1, $this->configInt('auth.two_factor.challenge_ttl_minutes', 5));
         $token = Str::random(64);
 
         Cache::put($this->challengeKey($token), ['user_id' => $user->id, 'attempts' => 0], now()->addMinutes($ttl));
@@ -139,6 +139,7 @@ class TwoFactorService implements TwoFactorServiceInterface
             throw new TwoFactorException;
         }
 
+        /** @var array{user_id: int|string, attempts?: int|string|null} $challenge */
         $user = User::query()->find((int) $challenge['user_id']);
 
         if (! $user instanceof User || ! $this->isEnabled($user)) {
@@ -154,10 +155,10 @@ class TwoFactorService implements TwoFactorServiceInterface
 
             // Un desafío admite pocos intentos: al agotarlos hay que volver a iniciar sesión.
             $intentos = (int) ($challenge['attempts'] ?? 0) + 1;
-            if ($intentos >= (int) config('auth.two_factor.max_attempts', 5)) {
+            if ($intentos >= $this->configInt('auth.two_factor.max_attempts', 5)) {
                 Cache::forget($key);
             } else {
-                Cache::put($key, ['user_id' => $user->id, 'attempts' => $intentos], now()->addMinutes((int) config('auth.two_factor.challenge_ttl_minutes', 5)));
+                Cache::put($key, ['user_id' => $user->id, 'attempts' => $intentos], now()->addMinutes($this->configInt('auth.two_factor.challenge_ttl_minutes', 5)));
             }
 
             throw new TwoFactorException;
@@ -201,7 +202,7 @@ class TwoFactorService implements TwoFactorServiceInterface
             return false;
         }
 
-        if (! $this->google2fa->verifyKey($secret, $code, (int) config('auth.two_factor.window', 1))) {
+        if (! $this->google2fa->verifyKey($secret, $code, $this->configInt('auth.two_factor.window', 1))) {
             return false;
         }
 
@@ -269,16 +270,16 @@ class TwoFactorService implements TwoFactorServiceInterface
 
     private function guardAttempts(User $user): void
     {
-        $max = (int) config('auth.two_factor.max_attempts', 5);
+        $max = $this->configInt('auth.two_factor.max_attempts', 5);
 
         if (RateLimiter::tooManyAttempts($this->attemptsKey($user), $max)) {
-            throw new LoginLockedException((int) config('auth.two_factor.lockout_minutes', 15));
+            throw new LoginLockedException($this->configInt('auth.two_factor.lockout_minutes', 15));
         }
     }
 
     private function failAttempt(User $user): void
     {
-        RateLimiter::hit($this->attemptsKey($user), (int) config('auth.two_factor.lockout_minutes', 15) * 60);
+        RateLimiter::hit($this->attemptsKey($user), $this->configInt('auth.two_factor.lockout_minutes', 15) * 60);
 
         LogService::warning('Código 2FA inválido', ['user_id' => $user->id], 'security');
     }
@@ -302,7 +303,7 @@ class TwoFactorService implements TwoFactorServiceInterface
     {
         $codes = [];
 
-        for ($i = 0, $n = max(1, (int) config('auth.two_factor.recovery_codes', 8)); $i < $n; $i++) {
+        for ($i = 0, $n = max(1, $this->configInt('auth.two_factor.recovery_codes', 8)); $i < $n; $i++) {
             $codes[] = Str::random(10).'-'.Str::random(10);
         }
 
@@ -320,7 +321,18 @@ class TwoFactorService implements TwoFactorServiceInterface
 
     private function issuer(): string
     {
-        return (string) (config('auth.two_factor.issuer') ?: config('app.name'));
+        /** @var string|null $issuer */
+        $issuer = config('auth.two_factor.issuer') ?: config('app.name');
+
+        return (string) $issuer;
+    }
+
+    private function configInt(string $key, int $default): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 
     private function decrypt(string $value): ?string

@@ -79,6 +79,7 @@ class SessionService implements SessionServiceInterface
             $query->where('public_id', '!=', $exceptSid);
         }
 
+        /** @var list<string> $ids */
         $ids = $query->pluck('public_id')->all();
 
         if ($ids === []) {
@@ -123,7 +124,7 @@ class SessionService implements SessionServiceInterface
         // Solo se cachea el "sí": un "no" no necesita caché y así una sesión nunca queda
         // bloqueada por un valor viejo.
         if ($activa) {
-            Cache::put($key, true, (int) config('auth.sessions.cache_ttl', 30));
+            Cache::put($key, true, $this->configInt('auth.sessions.cache_ttl', 30));
         }
 
         return $activa;
@@ -131,7 +132,7 @@ class SessionService implements SessionServiceInterface
 
     public function touch(string $sid): void
     {
-        $intervalo = (int) config('auth.sessions.touch_interval', 60);
+        $intervalo = $this->configInt('auth.sessions.touch_interval', 60);
 
         if ($intervalo <= 0 || ! Cache::add('user_session:touch:'.$sid, 1, $intervalo)) {
             return;
@@ -167,7 +168,7 @@ class SessionService implements SessionServiceInterface
             return self::REJECTED;
         }
 
-        $gracia = (int) config('auth.sessions.refresh_reuse_grace_seconds', 10);
+        $gracia = $this->configInt('auth.sessions.refresh_reuse_grace_seconds', 10);
 
         // El inmediatamente anterior, recién rotado: carrera legítima (dos pestañas, reintento de red).
         if (
@@ -204,5 +205,13 @@ class SessionService implements SessionServiceInterface
     private function forget(string $sid): void
     {
         Cache::forget($this->activeKey($sid));
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

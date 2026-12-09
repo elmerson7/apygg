@@ -34,7 +34,7 @@ class MiEventoBroadcast implements ShouldBroadcast
 {
     public function broadcastOn(): array
     {
-        return [new PrivateChannel('private-user.'.$this->userId)]; // nunca `Channel` (público)
+        return [new PrivateChannel('user.'.$this->userId)]; // nunca `Channel` (público)
     }
     
     public function broadcastAs(): string
@@ -49,7 +49,8 @@ broadcast(new MiEventoBroadcast($data));
 
 **Canales**:
 - No hay canales públicos: los antiguos `notifications` y `test-messages` se eliminaron (cualquiera podía suscribirse). Todo canal exige JWT
-- `private-user.{userId}` - Privado (requiere JWT)
+- `private-user.{userId}` - Privado (requiere JWT). En Echo: `private('user.5')` (Echo antepone `private-`)
+- `private-private-user.{userId}` - OBSOLETO: alias antiguo (`private('private-user.5')`); migra a `user.{userId}`
 - `presence-tenant.{tenantId}` - Presencia por empresa (requiere JWT y ser miembro activo; con multiempresa activo). Payload `id` y `name`, sin correo. En Echo: `join('tenant.5')`
 - `presence-online` - Presencia de plataforma (solo con multiempresa apagado; sin correo). En Echo: `join('online')`
 
@@ -83,7 +84,7 @@ const echo = new Echo({
 **Escuchar**:
 ```javascript
 // Privado
-echo.private(`private-user.${userId}`).listen('.notification.new', (e) => {...});
+echo.private(`user.${userId}`).listen('.notification.new', (e) => {...});
 
 // Presencia
 echo.join('tenant.' + tenantId) // o echo.join('online') sin multiempresa

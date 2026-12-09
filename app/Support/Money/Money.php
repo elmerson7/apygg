@@ -264,7 +264,10 @@ final readonly class Money implements JsonSerializable
             throw UnsupportedCurrency::for($currency);
         }
 
-        return (int) $map[$code];
+        /** @var int|string $exponent */
+        $exponent = $map[$code];
+
+        return (int) $exponent;
     }
 
     private static function normalizeCurrency(string $currency): string

@@ -40,11 +40,11 @@ final class PermissionTeamsSchema
      */
     public static function up(?int $assignTo = null): void
     {
-        $tables = config('permission.table_names');
+        $tables = self::tables();
         $teamKey = self::teamKey();
-        $morphKey = config('permission.column_names.model_morph_key', 'model_id');
-        $pivotRole = config('permission.column_names.role_pivot_key') ?: 'role_id';
-        $pivotPermission = config('permission.column_names.permission_pivot_key') ?: 'permission_id';
+        $morphKey = self::stringConfig('permission.column_names.model_morph_key', 'model_id');
+        $pivotRole = self::stringConfig('permission.column_names.role_pivot_key') ?: 'role_id';
+        $pivotPermission = self::stringConfig('permission.column_names.permission_pivot_key') ?: 'permission_id';
         $default = $assignTo ?? self::PLATFORM_TEAM;
 
         DB::transaction(function () use ($tables, $teamKey, $morphKey, $pivotRole, $pivotPermission, $default, $assignTo) {
@@ -118,8 +118,8 @@ final class PermissionTeamsSchema
             throw new \LogicException('Activa PERMISSION_TEAMS=true antes de resincronizar los roles de tenant.');
         }
 
-        $tables = config('permission.table_names');
-        $pivotRole = config('permission.column_names.role_pivot_key') ?: 'role_id';
+        $tables = self::tables();
+        $pivotRole = self::stringConfig('permission.column_names.role_pivot_key') ?: 'role_id';
         $roleIds = DB::table($tables['roles'])->whereIn('name', TenantRoles::spatieRoleNames())->whereNull(self::teamKey())->pluck('id');
 
         DB::table($tables['model_has_roles'])->whereIn($pivotRole, $roleIds)->where('model_type', (new User)->getMorphClass())->delete();
@@ -147,11 +147,11 @@ final class PermissionTeamsSchema
      */
     public static function down(): void
     {
-        $tables = config('permission.table_names');
+        $tables = self::tables();
         $teamKey = self::teamKey();
-        $morphKey = config('permission.column_names.model_morph_key', 'model_id');
-        $pivotRole = config('permission.column_names.role_pivot_key') ?: 'role_id';
-        $pivotPermission = config('permission.column_names.permission_pivot_key') ?: 'permission_id';
+        $morphKey = self::stringConfig('permission.column_names.model_morph_key', 'model_id');
+        $pivotRole = self::stringConfig('permission.column_names.role_pivot_key') ?: 'role_id';
+        $pivotPermission = self::stringConfig('permission.column_names.permission_pivot_key') ?: 'permission_id';
 
         DB::transaction(function () use ($tables, $teamKey, $morphKey, $pivotRole, $pivotPermission) {
             if (Schema::hasColumn($tables['roles'], $teamKey)) {
@@ -194,14 +194,34 @@ final class PermissionTeamsSchema
         self::forgetCache();
     }
 
+    /**
+     * @return array{roles: string, permissions: string, model_has_roles: string, model_has_permissions: string}
+     */
+    private static function tables(): array
+    {
+        /** @var array{roles: string, permissions: string, model_has_roles: string, model_has_permissions: string} $tables */
+        $tables = config('permission.table_names');
+
+        return $tables;
+    }
+
+    /** Valor de config que Spatie define como string (o null/'' si no está configurado). */
+    private static function stringConfig(string $key, string $default = ''): string
+    {
+        /** @var string|null $value */
+        $value = config($key, $default);
+
+        return $value ?? '';
+    }
+
     private static function roles(): string
     {
-        return (string) config('permission.table_names.roles', 'roles');
+        return self::stringConfig('permission.table_names.roles', 'roles');
     }
 
     private static function teamKey(): string
     {
-        return (string) config('permission.column_names.team_foreign_key', 'tenant_id');
+        return self::stringConfig('permission.column_names.team_foreign_key', 'tenant_id');
     }
 
     private static function forgetCache(): void

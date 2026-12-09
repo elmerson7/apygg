@@ -21,18 +21,28 @@ class LlmListCommand extends Command
 
     public function handle(): int
     {
-        $url = (string) config('llm.url');
-        $apiKey = (string) config('llm.api_key');
+        /** @var scalar|null $configUrl */
+        $configUrl = config('llm.url');
+        /** @var scalar|null $configKey */
+        $configKey = config('llm.api_key');
+        $url = (string) $configUrl;
+        $apiKey = (string) $configKey;
+        /** @var scalar|null $timeout */
+        $timeout = config('llm.defaults.timeout');
+        /** @var scalar|null $failures */
+        $failures = config('llm.circuit.failures');
+        /** @var scalar|null $openSecs */
+        $openSecs = config('llm.circuit.open_secs');
         $configured = $url !== '' && $apiKey !== '';
 
         $this->info('Capa LLM');
         $this->table(['Propiedad', 'Valor'], [
             ['URL', $url ?: '(sin configurar)'],
             ['API key', $apiKey !== '' ? '••• configurada' : '(sin configurar)'],
-            ['Timeout', config('llm.defaults.timeout').'s'],
+            ['Timeout', $timeout.'s'],
             ['Reintentos JSON', config('llm.defaults.max_attempts')],
             ['Iteraciones agente', config('llm.defaults.max_iterations')],
-            ['Circuit breaker', config('llm.circuit.failures').' fallos → '.config('llm.circuit.open_secs').'s abierto'],
+            ['Circuit breaker', $failures.' fallos → '.$openSecs.'s abierto'],
             ['Herramientas', count((array) config('llm.tools', []))],
         ]);
 

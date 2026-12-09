@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Contracts\Mail\HasMailTemplate;
+use App\Helpers\Cfg;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -38,7 +39,9 @@ class ResetPasswordNotification extends Notification implements HasMailTemplate,
     {
         $this->token = $token;
         $this->resetUrl = $resetUrl;
-        $this->onQueue(config('mail-system.queue', 'default'));
+        /** @var string|null $queue */
+        $queue = config('mail-system.queue', 'default');
+        $this->onQueue($queue);
     }
 
     /**
@@ -66,7 +69,7 @@ class ResetPasswordNotification extends Notification implements HasMailTemplate,
             ->action(__('messages.mail.password_reset.action'), $resetUrl)
             ->line(__('messages.mail.password_reset.expires'))
             ->line(__('messages.mail.password_reset.ignore'))
-            ->salutation(__('messages.mail.password_reset.salutation', ['app' => config('app.name')]));
+            ->salutation(__('messages.mail.password_reset.salutation', ['app' => Cfg::string('app.name')]));
     }
 
     /**

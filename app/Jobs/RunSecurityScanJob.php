@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\SecurityAuditServiceInterface;
+use App\Helpers\Cfg;
 use App\Models\SecurityScan;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -31,7 +32,7 @@ class RunSecurityScanJob implements ShouldQueue
 
     public function __construct(private readonly int $scanId)
     {
-        $this->timeout = (int) config('queue.security_scan_timeout', 600);
+        $this->timeout = Cfg::int('queue.security_scan_timeout', 600);
     }
 
     public function handle(SecurityAuditServiceInterface $service): void

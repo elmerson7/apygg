@@ -4,6 +4,7 @@ namespace App\Http\Resources\ApiKeys;
 
 use App\Http\Resources\BaseResource;
 use App\Models\ApiKey;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 /**
@@ -24,6 +25,7 @@ class ApiKeyResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var ApiKey $apiKey */
         $apiKey = $this->resource;
 
         return array_merge($this->getBaseFields(), [
@@ -36,10 +38,13 @@ class ApiKeyResource extends BaseResource
 
             // Relación con usuario (solo si se carga)
             'user' => $this->whenLoaded('user', function () use ($apiKey) {
+                /** @var User $user whenLoaded no ejecuta el cierre si la relación es null */
+                $user = $apiKey->user;
+
                 return [
-                    'id' => $apiKey->user->id,
-                    'name' => $apiKey->user->name,
-                    'email' => $apiKey->user->email,
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
                 ];
             }),
 

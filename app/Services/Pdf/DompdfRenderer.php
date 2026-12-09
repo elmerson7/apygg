@@ -17,8 +17,8 @@ class DompdfRenderer implements PdfRendererInterface
 
     public function render(string $html, array $options = []): string
     {
-        $paper = strtolower((string) ($options['paper'] ?? config('export.pdf.paper', 'a4')));
-        $orientation = strtolower((string) ($options['orientation'] ?? config('export.pdf.orientation', 'portrait')));
+        $paper = strtolower($this->text($options['paper'] ?? config('export.pdf.paper', 'a4')));
+        $orientation = strtolower($this->text($options['orientation'] ?? config('export.pdf.orientation', 'portrait')));
 
         if (! in_array($paper, self::PAPERS, true) || ! in_array($orientation, ['portrait', 'landscape'], true)) {
             throw new InvalidArgumentException('Tamaño u orientación de papel no válidos.');
@@ -33,7 +33,7 @@ class DompdfRenderer implements PdfRendererInterface
         $dompdfOptions->set('isRemoteEnabled', false);
         $dompdfOptions->set('isPhpEnabled', false);
         $dompdfOptions->set('isJavascriptEnabled', false);
-        $dompdfOptions->set('chroot', (string) config('export.pdf.chroot', resource_path()));
+        $dompdfOptions->set('chroot', $this->configString('export.pdf.chroot', resource_path()));
         $dompdfOptions->set('tempDir', sys_get_temp_dir());
         $dompdfOptions->set('fontCache', $cache);
         $dompdfOptions->set('defaultFont', 'DejaVu Sans');
@@ -52,5 +52,18 @@ class DompdfRenderer implements PdfRendererInterface
         $viewName = $view;
 
         return $this->render(view($viewName, $data)->render(), $options);
+    }
+
+    private function configString(string $key, string $default = ''): string
+    {
+        /** @var string|null $value */
+        $value = config($key, $default);
+
+        return (string) $value;
+    }
+
+    private function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 }

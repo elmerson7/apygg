@@ -43,7 +43,7 @@ class PersonalDataExportService implements PersonalDataExportServiceInterface
                 return $open;
             }
 
-            $hours = (int) config('privacy.export.min_interval_hours', 24);
+            $hours = $this->configInt('privacy.export.min_interval_hours', 24);
             $last = PersonalDataExport::query()->where('user_id', $user->getKey())->where('status', '!=', PersonalDataExport::FAILED)->latest('id')->first();
             if ($hours > 0 && $last instanceof PersonalDataExport && $last->created_at->gt(now()->subHours($hours))) {
                 throw PrivacyException::exportRateLimited((int) max(1, now()->diffInSeconds($last->created_at->copy()->addHours($hours), false)));
@@ -86,14 +86,14 @@ class PersonalDataExportService implements PersonalDataExportServiceInterface
 
             $zip->addFromString('manifest.json', $this->json([
                 'generated_at' => now()->toIso8601String(),
-                'user_id' => $user->getKey(),
-                'format' => config('app.slug').'-personal-data-v1',
+                'user_id' => $user->id,
+                'format' => $this->configString('app.slug').'-personal-data-v1',
                 'files' => array_map(fn (string $k) => "{$k}.json", $keys),
             ]));
             $zip->close();
 
-            $disk = (string) config('privacy.export.disk');
-            $path = trim((string) config('privacy.export.directory', 'privacy-exports'), '/').'/'.$user->getKey().'/'.Str::ulid().'.zip';
+            $disk = $this->configString('privacy.export.disk');
+            $path = trim($this->configString('privacy.export.directory', 'privacy-exports'), '/').'/'.$user->id.'/'.Str::ulid().'.zip';
             $stream = fopen((string) $tmp, 'rb');
             if ($stream === false) {
                 throw new \RuntimeException('No se pudo leer el archivo temporal de la exportación.');
@@ -109,7 +109,7 @@ class PersonalDataExportService implements PersonalDataExportServiceInterface
                 'path' => $path,
                 'size' => (int) filesize((string) $tmp),
                 'ready_at' => now(),
-                'expires_at' => now()->addHours((int) config('privacy.export.ttl_hours', 72)),
+                'expires_at' => now()->addHours($this->configInt('privacy.export.ttl_hours', 72)),
                 'error' => null,
             ])->save();
         } catch (\Throwable $e) {
@@ -125,7 +125,7 @@ class PersonalDataExportService implements PersonalDataExportServiceInterface
 
         $this->notifications->notifyNow($user, 'data_export_ready', [
             'action_url' => $this->signedUrl($export->refresh()),
-            'hours' => (int) config('privacy.export.ttl_hours', 72),
+            'hours' => $this->configInt('privacy.export.ttl_hours', 72),
         ]);
     }
 
@@ -167,7 +167,7 @@ class PersonalDataExportService implements PersonalDataExportServiceInterface
                 $count++;
             });
 
-        $days = (int) config('privacy.retention.export_records_days', 90);
+        $days = $this->configInt('privacy.retention.export_records_days', 90);
         if ($days > 0) {
             PersonalDataExport::query()->whereIn('status', [PersonalDataExport::EXPIRED, PersonalDataExport::FAILED])
                 ->where('updated_at', '<', now()->subDays($days))->delete();
@@ -212,5 +212,21 @@ class PersonalDataExportService implements PersonalDataExportServiceInterface
     private function json(mixed $data): string
     {
         return (string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
+    }
+
+    private function configString(string $key, string $default = ''): string
+    {
+        /** @var string|null $value */
+        $value = config($key, $default);
+
+        return (string) $value;
     }
 }

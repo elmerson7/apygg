@@ -43,13 +43,18 @@ class SimpleMail extends Mailable implements ShouldQueue
         protected ?int $accountId = null,
         protected array $files = [],
     ) {
-        $this->onQueue(config('mail-system.queue', 'default'));
+        /** @var string|null $queue */
+        $queue = config('mail-system.queue', 'default');
+        $this->onQueue($queue);
     }
 
     public function envelope(): Envelope
     {
+        /** @var string|null $appName */
+        $appName = config('app.name');
+
         return new Envelope(
-            subject: $this->emailSubject ?: config('app.name'),
+            subject: $this->emailSubject ?: $appName,
         );
     }
 

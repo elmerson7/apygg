@@ -17,6 +17,7 @@ class DataImportResource extends BaseResource
     public function toArray(Request $request): array
     {
         /** @var DataImport $import */
+        /** @var DataImport $import */
         $import = $this->resource;
 
         return [

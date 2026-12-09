@@ -22,7 +22,9 @@ class DateOrganizedStreamHandler extends StreamHandler
      */
     public static function create(array $config): self
     {
+        /** @var scalar $filename */
         $filename = $config['filename'] ?? 'laravel.log';
+        /** @var Level|100|200|250|300|400|500|550|600|string $level */
         $level = $config['level'] ?? Logger::DEBUG;
 
         // Convertir nivel de string a constante de Monolog si es necesario

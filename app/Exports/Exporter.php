@@ -64,11 +64,12 @@ abstract class Exporter
     public function row(Model $model): array
     {
         return array_map(function (ExportColumn $column) use ($model): mixed {
+            /** @var scalar|\DateTimeInterface|null $raw */
             $raw = $column->value !== null ? ($column->value)($model) : $model->getAttribute($column->key);
 
             return match ($column->format) {
-                'int' => $raw === null ? null : (int) $raw,
-                'decimal' => $raw === null ? null : (float) $raw,
+                'int' => is_scalar($raw) ? (int) $raw : null,
+                'decimal' => is_scalar($raw) ? (float) $raw : null,
                 'bool' => $raw === null ? null : (bool) $raw,
                 'date' => $raw === null ? null : ($raw instanceof \DateTimeInterface ? $raw->format('Y-m-d') : substr((string) $raw, 0, 10)),
                 'datetime' => $raw === null ? null : ($raw instanceof \DateTimeInterface ? $raw->format('Y-m-d H:i:s') : (string) $raw),

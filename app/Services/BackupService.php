@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Storage;
  *
  * Servicio centralizado para operaciones de backup.
  * Maneja creación, restauración, listado y retención de backups.
+ *
+ * @phpstan-type BackupInfo array{filename: string, path: string, location: string, size: int|false, size_mb: float, type: string, compressed: bool, created_at: string, created_at_human: string}
  */
 class BackupService implements BackupServiceInterface
 {
@@ -26,14 +28,16 @@ class BackupService implements BackupServiceInterface
      */
     public function createDatabaseBackup(bool $compress = true, bool $uploadToRemote = true): array
     {
+        /** @var array{local_path: string, remote: array{enabled: bool, disk: string, path: string}, compression: array{enabled: bool}, database: array{connection: string}} $config */
         $config = config('backups');
+        /** @var array{database: string, username: string, password: string, host: string, port?: int|string} $connection */
         $connection = config("database.connections.{$config['database']['connection']}");
 
         $database = $connection['database'];
         $username = $connection['username'];
         $password = $connection['password'];
         $host = $connection['host'];
-        $port = $connection['port'] ?? 5432;
+        $port = (string) ($connection['port'] ?? 5432);
 
         $timestamp = now()->format('Y-m-d_H-i-s');
         $filename = "backup_db_{$database}_{$timestamp}.sql";
@@ -140,11 +144,13 @@ class BackupService implements BackupServiceInterface
      */
     public function uploadToRemote(string $localPath, string $filename): string
     {
+        /** @var array{local_path: string, remote: array{enabled: bool, disk: string, path: string}, compression: array{enabled: bool}, database: array{connection: string}} $config */
         $config = config('backups');
         $remotePath = rtrim($config['remote']['path'], '/').'/'.$filename;
         $diskName = $config['remote']['disk'];
 
         // Verificar que el disco esté configurado
+        /** @var array{driver?: string, bucket?: string}|null $diskConfig */
         $diskConfig = config("filesystems.disks.{$diskName}");
         if (! $diskConfig) {
             throw new \RuntimeException("Disco de almacenamiento remoto '{$diskName}' no está configurado");
@@ -227,11 +233,13 @@ class BackupService implements BackupServiceInterface
      *
      * @param  string|null  $type  Tipo de backup ('database', 'files', null para todos)
      * @param  bool  $includeRemote  Incluir backups remotos
-     * @return list<array<string, mixed>> Lista de backups
+     * @return list<BackupInfo> Lista de backups
      */
     public function listBackups(?string $type = null, bool $includeRemote = false): array
     {
+        /** @var array{local_path: string, remote: array{enabled: bool, disk: string, path: string}, compression: array{enabled: bool}, database: array{connection: string}} $config */
         $config = config('backups');
+        /** @var list<BackupInfo> $backups */
         $backups = [];
 
         // Backups locales
@@ -284,7 +292,7 @@ class BackupService implements BackupServiceInterface
     /**
      * Obtener información de un backup local
      *
-     * @return array<string, mixed>
+     * @return BackupInfo
      */
     protected function getBackupInfo(string $filePath, string $filename, string $location): array
     {
@@ -313,7 +321,7 @@ class BackupService implements BackupServiceInterface
      * Obtener información de un backup remoto
      *
      * @param  Filesystem  $disk
-     * @return array<string, mixed>
+     * @return BackupInfo
      */
     protected function getBackupInfoFromRemote($disk, string $remotePath, string $filename): array
     {
@@ -347,20 +355,23 @@ class BackupService implements BackupServiceInterface
      */
     public function restoreDatabaseBackup(string $backupPath, bool $confirm = true): bool
     {
+        /** @var array{local_path: string, remote: array{enabled: bool, disk: string, path: string}, compression: array{enabled: bool}, database: array{connection: string}} $config */
+        $config = config('backups');
+
         // Un archivo local se restaura sin tocar el disco remoto: si S3 no responde, no debe impedir una restauración local.
         $isRemote = ! file_exists($backupPath);
-        if ($isRemote && ! Storage::disk(config('backups.remote.disk'))->exists($backupPath)) {
+        if ($isRemote && ! Storage::disk($config['remote']['disk'])->exists($backupPath)) {
             throw new \RuntimeException("Backup no encontrado: {$backupPath}");
         }
 
-        $config = config('backups');
+        /** @var array{database: string, username: string, password: string, host: string, port?: int|string} $connection */
         $connection = config("database.connections.{$config['database']['connection']}");
 
         $database = $connection['database'];
         $username = $connection['username'];
         $password = $connection['password'];
         $host = $connection['host'];
-        $port = $connection['port'] ?? 5432;
+        $port = (string) ($connection['port'] ?? 5432);
 
         // Si es remoto, descargarlo temporalmente
         $tempPath = null;
@@ -371,7 +382,7 @@ class BackupService implements BackupServiceInterface
             if (! is_dir($tempDir)) {
                 mkdir($tempDir, 0755, true);
             }
-            $disk = Storage::disk(config('backups.remote.disk'));
+            $disk = Storage::disk($config['remote']['disk']);
             file_put_contents($tempPath, $disk->get($backupPath));
             $backupPath = $tempPath;
         }
@@ -475,6 +486,7 @@ class BackupService implements BackupServiceInterface
      */
     public function cleanOldBackups(): array
     {
+        /** @var array{local_path: string, remote: array{enabled: bool, disk: string, path: string}, compression: array{enabled: bool}, database: array{connection: string}} $config */
         $config = config('backups');
         $stats = [
             'deleted_local' => 0,

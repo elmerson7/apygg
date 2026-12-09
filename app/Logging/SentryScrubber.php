@@ -33,7 +33,9 @@ final class SentryScrubber
 
         $message = $event->getMessage();
         if ($message !== null) {
-            $event->setMessage(Redactor::redactString($message), self::arr(Redactor::redact($event->getMessageParams())));
+            /** @var array<string> $params */
+            $params = self::arr(Redactor::redact($event->getMessageParams()));
+            $event->setMessage(Redactor::redactString($message), $params);
         }
 
         foreach ($event->getExceptions() as $exception) {

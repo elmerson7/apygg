@@ -23,13 +23,19 @@ class NotificationsPurgeCommand extends Command
         InboxServiceInterface $inbox,
         DeviceServiceInterface $devices,
     ): int {
-        $days = (int) config('notifications.deliveries.retention_days', 90);
+        /** @var int|string $configDays */
+        $configDays = config('notifications.deliveries.retention_days', 90);
+        $days = (int) $configDays;
         $this->info('Entregas borradas: '.($days > 0 ? $deliveries->purge($days) : 0));
 
-        $days = (int) config('notifications.inbox.retention_days', 180);
+        /** @var int|string $configDays */
+        $configDays = config('notifications.inbox.retention_days', 180);
+        $days = (int) $configDays;
         $this->info('Notificaciones leídas borradas: '.($days > 0 ? $inbox->purgeRead($days) : 0));
 
-        $days = (int) config('notifications.devices.stale_days', 180);
+        /** @var int|string $configDays */
+        $configDays = config('notifications.devices.stale_days', 180);
+        $days = (int) $configDays;
         $this->info('Dispositivos inactivos borrados: '.($days > 0 ? $devices->purgeStale($days) : 0));
 
         return self::SUCCESS;

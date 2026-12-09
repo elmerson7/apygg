@@ -17,6 +17,13 @@ impacto en un proyecto existente están en `CHANGELOG.md`.
 
 ## De 1.0.0 a la versión actual (Unreleased)
 
+### Notas menores de diciembre
+
+- **Permisos antes que el binding de modelos:** los middlewares `permission:`, `role:` y `role_or_permission:` corren ahora antes de `SubstituteBindings` (`bootstrap/app.php`). Un usuario sin permiso recibe siempre 403, también con un id inexistente (antes: 404 con id inexistente, 403 con existente, lo que filtraba qué ids existen). Si un front dependía de ese 404, ajústalo.
+- **Teléfono de perfil:** `UserService::updateProfile()` toma un `pg_advisory_xact_lock` por teléfono normalizado y lo recomprueba (422 `phone` si ya es de otro usuario). Sin migración ni índice.
+- **Canal por usuario:** nuevo `user.{userId}` (`echo.private('user.5')`). `private-user.{userId}` (que obligaba a pedir `private-private-user.N`) queda como alias OBSOLETO; migra tus clientes y tus `PrivateChannel('private-user.'...)` a `user.{id}`.
+- **`GET /plans`:** `limits` sale `{}` (objeto) y no `[]` cuando el plan no tiene límites.
+
 ### Revisión de pendientes de diciembre (auth, API keys, concurrencia, contrato)
 
 Sin migraciones. Lo que puede exigir acción:

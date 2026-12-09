@@ -3,6 +3,7 @@
 namespace App\Services\Docs;
 
 use App\Contracts\DocsIndexerInterface;
+use App\Helpers\Cfg;
 use App\Models\Docs\DocChunk;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,10 +27,14 @@ class DocsIndexer implements DocsIndexerInterface
      */
     public function reindex(bool $force = false): array
     {
+        /** @var array<string, int> $stats */
         $stats = ['files' => 0, 'chunks' => 0, 'skipped' => 0, 'removed' => 0];
         $seenDocIds = [];
 
-        foreach ((array) config('docs-assistant.sources', []) as $scope => $paths) {
+        /** @var array<string, string|list<string>> $sources */
+        $sources = config('docs-assistant.sources', []);
+
+        foreach ($sources as $scope => $paths) {
             foreach ((array) $paths as $path) {
                 foreach ($this->findMarkdownFiles($path) as $file) {
                     $docId = $this->docId($file);
@@ -46,7 +51,9 @@ class DocsIndexer implements DocsIndexerInterface
 
         // Los documentos borrados del repo deben desaparecer del índice: si no,
         // el asistente sigue citando documentación que ya no existe.
-        $stats['removed'] = DocChunk::query()->whereNotIn('doc_id', $seenDocIds ?: [''])->delete();
+        /** @var int $removed */
+        $removed = DocChunk::query()->whereNotIn('doc_id', $seenDocIds ?: [''])->delete();
+        $stats['removed'] = $removed;
 
         return $stats;
     }
@@ -87,9 +94,9 @@ class DocsIndexer implements DocsIndexerInterface
      */
     public function chunk(string $content, string $docId, string $scope, string $title, string $hash): array
     {
-        $level = (int) config('docs-assistant.chunking.heading_level', 2);
-        $maxChars = (int) config('docs-assistant.chunking.max_chars', 4000);
-        $minChars = (int) config('docs-assistant.chunking.min_chars', 80);
+        $level = Cfg::int('docs-assistant.chunking.heading_level', 2);
+        $maxChars = Cfg::int('docs-assistant.chunking.max_chars', 4000);
+        $minChars = Cfg::int('docs-assistant.chunking.min_chars', 80);
 
         $body = $this->stripFrontmatter($content);
         $marker = str_repeat('#', $level);

@@ -34,7 +34,7 @@ class TenantMemberController extends Controller
 
     public function update(UpdateTenantMemberRequest $request, int $userId): JsonResponse
     {
-        $member = $this->members->changeRole($this->activeTenant($request), $this->actor($request), $userId, (string) $request->validated('role'));
+        $member = $this->members->changeRole($this->activeTenant($request), $this->actor($request), $userId, $request->string('role')->toString());
 
         return $this->sendSuccess($member, 'Rol actualizado');
     }

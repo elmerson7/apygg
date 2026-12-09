@@ -43,8 +43,9 @@ class RoleService implements RoleServiceInterface
     public function create(array $data): Role
     {
         // Validar que el nombre sea único
-        if (Role::where('name', $data['name'])->exists()) {
-            throw BusinessLogicException::ruleViolation("El rol '{$data['name']}' ya existe");
+        $name = $this->scalarString($data['name']);
+        if (Role::where('name', $name)->exists()) {
+            throw BusinessLogicException::ruleViolation("El rol '{$name}' ya existe");
         }
 
         /** @var Role $role */
@@ -80,8 +81,9 @@ class RoleService implements RoleServiceInterface
 
         // Validar que el nombre sea único (si se está cambiando)
         if (isset($data['name']) && $data['name'] !== $role->name) {
-            if (Role::where('name', $data['name'])->where('id', '!=', $roleId)->exists()) {
-                throw BusinessLogicException::ruleViolation("El rol '{$data['name']}' ya existe");
+            $name = $this->scalarString($data['name']);
+            if (Role::where('name', $name)->where('id', '!=', $roleId)->exists()) {
+                throw BusinessLogicException::ruleViolation("El rol '{$name}' ya existe");
             }
         }
 
@@ -152,9 +154,12 @@ class RoleService implements RoleServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.$roleId;
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($roleId) {
+        /** @var Role $role */
+        $role = CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($roleId) {
             return Role::with('permissions')->findOrFail($roleId);
         });
+
+        return $role;
     }
 
     /**
@@ -166,9 +171,12 @@ class RoleService implements RoleServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.'name:'.$name;
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($name) {
+        /** @var Role|null $role */
+        $role = CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($name) {
             return Role::where('name', $name)->first();
         });
+
+        return $role;
     }
 
     /**
@@ -179,14 +187,15 @@ class RoleService implements RoleServiceInterface
      */
     public function list(array $filters = []): LengthAwarePaginator
     {
-        $perPage = min(max(1, (int) ($filters['per_page'] ?? 15)), 100);
+        $rawPerPage = $filters['per_page'] ?? 15;
+        $perPage = min(max(1, is_scalar($rawPerPage) ? (int) $rawPerPage : 15), 100);
         $search = $filters['search'] ?? null;
 
         $query = Role::with('permissions');
 
         // Aplicar búsqueda si existe
         if ($search) {
-            $query->search($search);
+            $query->search($this->scalarString($search));
         }
 
         return $query->orderBy('name')->paginate($perPage);
@@ -199,9 +208,12 @@ class RoleService implements RoleServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.'all';
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () {
+        /** @var Collection<int, Role> $roles */
+        $roles = CacheService::remember($cacheKey, self::CACHE_TTL, function () {
             return Role::with('permissions')->orderBy('name')->get();
         });
+
+        return $roles;
     }
 
     /**
@@ -326,7 +338,10 @@ class RoleService implements RoleServiceInterface
             return;
         }
 
-        foreach (Permission::whereIn('id', $permissionIds)->pluck('name') as $name) {
+        /** @var \Illuminate\Support\Collection<int, string> $names */
+        $names = Permission::whereIn('id', $permissionIds)->pluck('name');
+
+        foreach ($names as $name) {
             if (! $actor->checkPermissionTo($name)) {
                 throw new AuthorizationException('No puedes conceder permisos que no tienes');
             }
@@ -380,5 +395,21 @@ class RoleService implements RoleServiceInterface
 
         // Limpiar cache de lista completa
         CacheService::forget(self::CACHE_PREFIX.'all');
+    }
+
+    /**
+     * Un valor de entrada que debe ser texto o escalar; un array u objeto es un error de programación.
+     */
+    private function scalarString(mixed $value): string
+    {
+        if (is_string($value)) {
+            return $value;
+        }
+
+        if (is_scalar($value)) {
+            return (string) $value;
+        }
+
+        throw new \InvalidArgumentException('Se esperaba un valor de texto');
     }
 }

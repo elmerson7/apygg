@@ -26,7 +26,9 @@ class MailLogsCleanCommand extends Command
 
     public function handle(): int
     {
-        $days = (int) ($this->option('days') ?: config('mail-system.logs_retention_days', 90));
+        /** @var int|string|null $daysOption */
+        $daysOption = $this->option('days') ?: config('mail-system.logs_retention_days', 90);
+        $days = (int) $daysOption;
 
         if ($days < 1) {
             $this->error('El número de días debe ser mayor que 0.');
@@ -59,7 +61,9 @@ class MailLogsCleanCommand extends Command
                 break;
             }
 
-            $deleted += MailLog::whereIn('id', $batch)->delete();
+            /** @var int $batchDeleted */
+            $batchDeleted = MailLog::whereIn('id', $batch)->delete();
+            $deleted += $batchDeleted;
         } while (true);
 
         $this->info("✓ Eliminados {$deleted} registros anteriores a {$cutoff->format('Y-m-d')}.");

@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Users;
 
 use App\Http\Resources\BaseResource;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 /**
@@ -19,6 +20,7 @@ class UserSearchResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var User $user */
         $user = $this->resource;
         $viewer = $request->user();
 

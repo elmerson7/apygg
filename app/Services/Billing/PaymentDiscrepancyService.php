@@ -52,9 +52,13 @@ class PaymentDiscrepancyService implements PaymentDiscrepancyServiceInterface
 
     public function paginate(array $filters, int $perPage): LengthAwarePaginator
     {
+        /** @var array{status?: string, tenant_id?: int|string} $filters */
+        $status = $filters['status'] ?? null;
+        $tenantFilter = $filters['tenant_id'] ?? null;
+
         return TenantQuery::withoutTenant(fn () => PaymentDiscrepancy::query()
-            ->when(! empty($filters['status']), fn ($q) => $q->where('status', $filters['status']))
-            ->when(! empty($filters['tenant_id']), fn ($q) => $q->where('tenant_id', (int) $filters['tenant_id']))
+            ->when(! empty($status), fn ($q) => $q->where('status', $status))
+            ->when(! empty($tenantFilter), fn ($q) => $q->where('tenant_id', (int) $tenantFilter))
             ->orderByDesc('detected_at')->orderByDesc('id')
             ->paginate($perPage), 'bandeja de discrepancias de pagos (plataforma)');
     }
@@ -67,6 +71,7 @@ class PaymentDiscrepancyService implements PaymentDiscrepancyServiceInterface
             throw BillingException::discrepancyNotFound();
         }
 
+        /** @var int|string $tenantId */
         return $this->tenants->run(Tenant::query()->findOrFail((int) $tenantId), fn () => DB::transaction(function () use ($id, $actor, $note): PaymentDiscrepancy {
             $d = PaymentDiscrepancy::query()->whereKey($id)->lockForUpdate()->firstOrFail();
 

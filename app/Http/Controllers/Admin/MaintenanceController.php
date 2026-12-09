@@ -28,9 +28,12 @@ class MaintenanceController extends Controller
     {
         $user = $request->user('api');
 
+        /** @var string|null $message */
+        $message = $request->input('message');
+
         $this->maintenance->enable(
-            $request->input('message'),
-            $request->filled('until') ? Carbon::parse((string) $request->input('until')) : null,
+            $message,
+            $request->filled('until') ? Carbon::parse($request->string('until')->toString()) : null,
             $user instanceof User ? $user : null,
         );
 

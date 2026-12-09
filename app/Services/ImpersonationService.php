@@ -51,7 +51,9 @@ class ImpersonationService implements ImpersonationServiceInterface
         $this->assertCanImpersonate($actor, $target);
         $tenant = $this->resolveTenant($target, $tenantId);
 
-        $ttl = max(1, (int) config('impersonation.ttl_minutes', 15));
+        /** @var int|string|null $configuredTtl */
+        $configuredTtl = config('impersonation.ttl_minutes', 15);
+        $ttl = max(1, (int) $configuredTtl);
 
         // Sesión propia del objetivo, con su `sid` (así convive con AUTH_REQUIRE_SESSION=true): se ve en sus
         // sesiones como «Soporte (impersonación)», se revoca al terminar y al cambiar su contraseña.
@@ -72,8 +74,8 @@ class ImpersonationService implements ImpersonationServiceInterface
         $this->audit->recordAction(self::ACTION_START, $target, $reason, [
             'target_user_id' => $target->getKey(),
             'ttl_minutes' => $ttl,
-            'tenant_id' => $tenant?->getKey(),
-        ], $tenant?->getKey());
+            'tenant_id' => $tenant?->id,
+        ], $tenant?->id);
 
         LogService::warning('Impersonación iniciada', [
             'impersonator_id' => $actor->getKey(),
@@ -85,9 +87,9 @@ class ImpersonationService implements ImpersonationServiceInterface
             'token_type' => 'bearer',
             'expires_in' => $ttl * 60,
             'impersonating' => [
-                'user_id' => (int) $target->getKey(),
-                'impersonator_id' => (int) $actor->getKey(),
-                'tenant_id' => $tenant?->getKey(),
+                'user_id' => $target->id,
+                'impersonator_id' => $actor->id,
+                'tenant_id' => $tenant?->id,
             ],
         ];
     }

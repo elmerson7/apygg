@@ -33,13 +33,29 @@ class MaintenanceService implements MaintenanceServiceInterface
             );
         }
 
-        $stored = $this->store()->get((string) config('maintenance.cache_key'));
+        $stored = $this->store()->get($this->cacheKey());
 
         if (! is_array($stored)) {
             return null;
         }
 
-        return $this->shape($stored['message'] ?? null, $stored['until'] ?? null, (string) ($stored['since'] ?? now()->toIso8601String()), 'cache');
+        return $this->shape($stored['message'] ?? null, $stored['until'] ?? null, is_string($stored['since'] ?? null) ? $stored['since'] : now()->toIso8601String(), 'cache');
+    }
+
+    private function cacheKey(): string
+    {
+        /** @var string|null $key */
+        $key = config('maintenance.cache_key');
+
+        return (string) $key;
+    }
+
+    private function retryAfter(): int
+    {
+        /** @var int|string|null $retry */
+        $retry = config('maintenance.retry_after', 60);
+
+        return (int) $retry;
     }
 
     public function enable(?string $message, ?CarbonInterface $until, ?User $by = null): void
@@ -50,7 +66,7 @@ class MaintenanceService implements MaintenanceServiceInterface
             'since' => now()->toIso8601String(),
         ];
 
-        $key = (string) config('maintenance.cache_key');
+        $key = $this->cacheKey();
 
         // Con fin estimado, la entrada caduca sola poco después (por si nadie lo apaga).
         $until !== null && $until->isFuture()
@@ -65,7 +81,7 @@ class MaintenanceService implements MaintenanceServiceInterface
 
     public function disable(?User $by = null): void
     {
-        $this->store()->forget((string) config('maintenance.cache_key'));
+        $this->store()->forget($this->cacheKey());
 
         $this->audit->recordAction('maintenance.disable');
     }
@@ -126,7 +142,7 @@ class MaintenanceService implements MaintenanceServiceInterface
 
         $retry = $untilAt !== null && $untilAt->isFuture()
             ? max(1, (int) now()->diffInSeconds($untilAt, true))
-            : max(1, (int) config('maintenance.retry_after', 60));
+            : max(1, $this->retryAfter());
 
         return [
             'message' => is_string($message) && $message !== '' ? $message : null,

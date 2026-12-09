@@ -42,6 +42,7 @@ class BackupListCommand extends Command
         $format = $this->stringOption('format');
 
         try {
+            /** @var list<array{filename: string, path: string, location: string, size: int|false, size_mb: float, type: string, compressed: bool, created_at: string, created_at_human: string}> $backups */
             $backups = $backupService->listBackups($type, $includeRemote);
 
             if (empty($backups)) {
@@ -85,6 +86,7 @@ class BackupListCommand extends Command
             // Mostrar estadísticas de retención
             $this->line('');
             $this->info('Política de retención:');
+            /** @var array{retention: array{daily: int, weekly: int, monthly: int}} $config */
             $config = config('backups');
             $this->line("  • Diarios: {$config['retention']['daily']} días");
             $this->line("  • Semanales: {$config['retention']['weekly']} días");

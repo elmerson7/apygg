@@ -29,7 +29,7 @@ class TenantPaymentMethodController extends Controller
 
     public function update(SetPaymentMethodRequest $request): JsonResponse
     {
-        $account = $this->accounts->setPaymentMethod($this->activeTenant($request), $this->actor($request), (string) $request->validated('token'));
+        $account = $this->accounts->setPaymentMethod($this->activeTenant($request), $this->actor($request), $request->string('token')->toString());
 
         return $this->sendSuccess(new BillingAccountResource($account), 'Método de pago actualizado');
     }

@@ -8,12 +8,17 @@ use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * Webhook Model
  *
  * Modelo para configuración de webhooks.
- * Los webhooks permiten notificar eventos a URLs externas.
+ * Los webhooks permiten notificar eventos a URLs externas. *
+ * Las marcas de tiempo existen siempre una vez guardado (timestamps de Eloquent).
+ *
+ * @property-read Carbon $created_at
+ * @property-read Carbon $updated_at
  */
 class Webhook extends Model
 {
@@ -86,7 +91,10 @@ class Webhook extends Model
      */
     public static function getAvailableEvents(): array
     {
-        return array_map('strval', array_keys(config('webhooks.events', [])));
+        /** @var array<string, string> $events */
+        $events = config('webhooks.events', []);
+
+        return array_map('strval', array_keys($events));
     }
 
     /**
@@ -94,7 +102,10 @@ class Webhook extends Model
      */
     public static function getEventClass(string $eventName): ?string
     {
-        return config("webhooks.events.{$eventName}");
+        /** @var string|null $eventClass */
+        $eventClass = config("webhooks.events.{$eventName}");
+
+        return $eventClass;
     }
 
     /**
@@ -102,6 +113,7 @@ class Webhook extends Model
      */
     public static function getEventName(string $eventClass): ?string
     {
+        /** @var array<string, string> $events */
         $events = config('webhooks.events', []);
 
         $name = array_search($eventClass, $events);

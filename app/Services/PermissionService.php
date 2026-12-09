@@ -40,14 +40,18 @@ class PermissionService implements PermissionServiceInterface
     {
         // Validar datos requeridos
         $this->validatePermissionData($data);
+        $name = $data['name'];
+        if (! is_string($name)) {
+            throw BusinessLogicException::ruleViolation('El nombre del permiso es requerido');
+        }
 
         // Validar que el nombre sea único
-        if (Permission::where('name', $data['name'])->exists()) {
-            throw BusinessLogicException::ruleViolation("El permiso '{$data['name']}' ya existe");
+        if (Permission::where('name', $name)->exists()) {
+            throw BusinessLogicException::ruleViolation("El permiso '{$name}' ya existe");
         }
 
         // Validar formato de nombre (debe ser resource.action)
-        if (! $this->validateNameFormat($data['name'])) {
+        if (! $this->validateNameFormat($name)) {
             throw BusinessLogicException::ruleViolation(
                 "El nombre del permiso debe seguir el formato 'recurso.accion' (ej: 'users.create')"
             );
@@ -55,10 +59,10 @@ class PermissionService implements PermissionServiceInterface
 
         /** @var Permission $permission */
         $permission = Permission::create([
-            'name' => $data['name'],
-            'display_name' => $data['display_name'] ?? $data['name'],
-            'resource' => $data['resource'] ?? $this->extractResource($data['name']),
-            'action' => $data['action'] ?? $this->extractAction($data['name']),
+            'name' => $name,
+            'display_name' => $data['display_name'] ?? $name,
+            'resource' => $data['resource'] ?? $this->extractResource($name),
+            'action' => $data['action'] ?? $this->extractAction($name),
             'description' => $data['description'] ?? null,
         ]);
 
@@ -89,13 +93,18 @@ class PermissionService implements PermissionServiceInterface
 
         // Validar formato de nombre si se está cambiando
         if (isset($data['name']) && $data['name'] !== $permission->name) {
+            $name = $data['name'];
+            if (! is_string($name)) {
+                throw BusinessLogicException::ruleViolation('El nombre del permiso debe ser texto');
+            }
+
             // Validar que el nombre sea único
-            if (Permission::where('name', $data['name'])->where('id', '!=', $permissionId)->exists()) {
-                throw BusinessLogicException::ruleViolation("El permiso '{$data['name']}' ya existe");
+            if (Permission::where('name', $name)->where('id', '!=', $permissionId)->exists()) {
+                throw BusinessLogicException::ruleViolation("El permiso '{$name}' ya existe");
             }
 
             // Validar formato
-            if (! $this->validateNameFormat($data['name'])) {
+            if (! $this->validateNameFormat($name)) {
                 throw BusinessLogicException::ruleViolation(
                     "El nombre del permiso debe seguir el formato 'recurso.accion' (ej: 'users.create')"
                 );
@@ -162,9 +171,12 @@ class PermissionService implements PermissionServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.$permissionId;
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($permissionId) {
+        /** @var Permission $permission */
+        $permission = CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($permissionId) {
             return Permission::with('roles')->findOrFail($permissionId);
         });
+
+        return $permission;
     }
 
     /**
@@ -176,9 +188,12 @@ class PermissionService implements PermissionServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.'name:'.$name;
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($name) {
+        /** @var Permission|null $permission */
+        $permission = CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($name) {
             return Permission::where('name', $name)->first();
         });
+
+        return $permission;
     }
 
     /**
@@ -189,7 +204,8 @@ class PermissionService implements PermissionServiceInterface
      */
     public function list(array $filters = []): LengthAwarePaginator
     {
-        $perPage = min(max(1, (int) ($filters['per_page'] ?? 20)), 500);
+        $rawPerPage = $filters['per_page'] ?? 20;
+        $perPage = min(max(1, is_scalar($rawPerPage) ? (int) $rawPerPage : 20), 500);
         $search = $filters['search'] ?? null;
         $resource = $filters['resource'] ?? null;
         $action = $filters['action'] ?? null;
@@ -197,23 +213,24 @@ class PermissionService implements PermissionServiceInterface
         $query = Permission::with('roles');
 
         // Aplicar búsqueda si existe
-        if ($search) {
+        if ($search && is_scalar($search)) {
+            $term = (string) $search;
             // Búsqueda usando where en lugar de search (compatible con Spatie)
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")
-                    ->orWhere('display_name', 'ilike', "%{$search}%")
-                    ->orWhere('description', 'ilike', "%{$search}%");
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'ilike', "%{$term}%")
+                    ->orWhere('display_name', 'ilike', "%{$term}%")
+                    ->orWhere('description', 'ilike', "%{$term}%");
             });
         }
 
         // Aplicar filtro por recurso
-        if ($resource) {
-            $query->forResource($resource);
+        if ($resource && is_scalar($resource)) {
+            $query->forResource((string) $resource);
         }
 
         // Aplicar filtro por acción
-        if ($action) {
-            $query->forAction($action);
+        if ($action && is_scalar($action)) {
+            $query->forAction((string) $action);
         }
 
         return $query->orderBy('resource')->orderBy('action')->paginate($perPage);
@@ -226,9 +243,12 @@ class PermissionService implements PermissionServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.'all';
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () {
+        /** @var Collection<int, Permission> $permissions */
+        $permissions = CacheService::remember($cacheKey, self::CACHE_TTL, function () {
             return Permission::with('roles')->orderBy('resource')->orderBy('action')->get();
         });
+
+        return $permissions;
     }
 
     /**
@@ -240,9 +260,12 @@ class PermissionService implements PermissionServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.'resource:'.$resource;
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($resource) {
+        /** @var Collection<int, Permission> $permissions */
+        $permissions = CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($resource) {
             return Permission::forResource($resource)->orderBy('action')->get();
         });
+
+        return $permissions;
     }
 
     /**
@@ -254,9 +277,12 @@ class PermissionService implements PermissionServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.'action:'.$action;
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($action) {
+        /** @var Collection<int, Permission> $permissions */
+        $permissions = CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($action) {
             return Permission::forAction($action)->orderBy('resource')->get();
         });
+
+        return $permissions;
     }
 
     /**
@@ -269,9 +295,12 @@ class PermissionService implements PermissionServiceInterface
     {
         $cacheKey = self::CACHE_PREFIX.'resource:'.$resource.':action:'.$action;
 
-        return CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($resource, $action) {
+        /** @var Collection<int, Permission> $permissions */
+        $permissions = CacheService::remember($cacheKey, self::CACHE_TTL, function () use ($resource, $action) {
             return Permission::forResourceAndAction($resource, $action)->get();
         });
+
+        return $permissions;
     }
 
     /**

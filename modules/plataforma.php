@@ -69,6 +69,7 @@ return [
         'app/Helpers/.gitkeep',
         'app/Helpers/Actor.php',
         'app/Helpers/ApiResponse.php',
+        'app/Helpers/Cfg.php',
         'app/Helpers/DevToolsAccess.php',
         'app/Http/Controllers/Concerns/RespondsWithApi.php',
         'app/Http/Controllers/Controller.php',

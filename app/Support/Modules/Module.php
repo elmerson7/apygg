@@ -47,11 +47,20 @@ final class Module
      */
     public static function fromArray(string $name, array $data): self
     {
-        $list = static fn (string $key): array => array_values(array_map('strval', (array) ($data[$key] ?? [])));
+        /** @return list<string> */
+        $list = static function (string $key) use ($data): array {
+            /** @var array<array-key, scalar|\Stringable|null> $items */
+            $items = (array) ($data[$key] ?? []);
+
+            return array_values(array_map(static fn ($item): string => (string) $item, $items));
+        };
+
+        /** @var scalar|null $description */
+        $description = $data['description'] ?? '';
 
         return new self(
             name: $name,
-            description: (string) ($data['description'] ?? ''),
+            description: (string) $description,
             core: (bool) ($data['core'] ?? false),
             depends: $list('depends'),
             files: $list('files'),

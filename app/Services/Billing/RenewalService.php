@@ -12,6 +12,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TenantStatus;
 use App\Events\Billing\SubscriptionRenewed;
+use App\Helpers\Cfg;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\PlanPrice;
@@ -43,7 +44,7 @@ class RenewalService implements RenewalServiceInterface
     public function due(int $limit, int $afterId = 0): array
     {
         $now = now();
-        $expireBefore = $now->copy()->subHours((int) config('billing.incomplete_expire_hours', 24));
+        $expireBefore = $now->copy()->subHours(Cfg::int('billing.incomplete_expire_hours', 24));
 
         $rows = TenantQuery::withoutTenant(fn () => DB::table('subscriptions')
             ->whereNull('subscriptions.deleted_at')
@@ -103,7 +104,7 @@ class RenewalService implements RenewalServiceInterface
         $now = now();
 
         if ($subscription->status === SubscriptionStatus::Incomplete) {
-            if (($subscription->created_at ?? $now)->gt($now->copy()->subHours((int) config('billing.incomplete_expire_hours', 24)))) {
+            if (($subscription->created_at ?? $now)->gt($now->copy()->subHours(Cfg::int('billing.incomplete_expire_hours', 24)))) {
                 return RenewalOutcome::NotDue;
             }
 

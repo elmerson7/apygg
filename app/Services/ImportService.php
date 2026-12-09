@@ -65,7 +65,7 @@ class ImportService implements ImportServiceInterface
             'file_hash' => $hash,
         ]);
 
-        PreviewImportJob::dispatch((int) $import->getKey());
+        PreviewImportJob::dispatch($import->id);
 
         return $import;
     }
@@ -113,7 +113,7 @@ class ImportService implements ImportServiceInterface
             throw ExportImportException::notPreviewed($import->status);
         }
 
-        ProcessImportJob::dispatch((int) $import->getKey());
+        ProcessImportJob::dispatch($import->id);
 
         return $import;
     }
@@ -155,12 +155,12 @@ class ImportService implements ImportServiceInterface
 
     public function paginateFor(User $user, int $perPage): LengthAwarePaginator
     {
-        return DataImport::query()->visibleTo((int) $user->getKey(), $this->tenantId())->orderByDesc('id')->paginate($perPage);
+        return DataImport::query()->visibleTo($user->id, $this->tenantId())->orderByDesc('id')->paginate($perPage);
     }
 
     public function findFor(User $user, int $id): DataImport
     {
-        return DataImport::query()->visibleTo((int) $user->getKey(), $this->tenantId())->findOrFail($id);
+        return DataImport::query()->visibleTo($user->id, $this->tenantId())->findOrFail($id);
     }
 
     public function errorsReport(DataImport $import): StreamedResponse
@@ -169,7 +169,7 @@ class ImportService implements ImportServiceInterface
             throw ExportImportException::fileMissing();
         }
 
-        return Storage::disk($import->disk)->download($import->errors_path, 'errores-importacion-'.$import->getKey().'.csv');
+        return Storage::disk($import->disk)->download($import->errors_path, 'errores-importacion-'.$import->id.'.csv');
     }
 
     public function markFailed(DataImport $import, string $message): void
@@ -179,7 +179,7 @@ class ImportService implements ImportServiceInterface
 
     public function failStuck(): int
     {
-        $limit = now()->subMinutes((int) config('export.stuck_minutes', 60));
+        $limit = now()->subMinutes($this->configInt('export.stuck_minutes', 60));
 
         return DataImport::query()
             ->whereIn('status', [DataImport::STATUS_PROCESSING, DataImport::STATUS_VALIDATING, DataImport::STATUS_QUEUED])
@@ -190,7 +190,7 @@ class ImportService implements ImportServiceInterface
     public function prune(): int
     {
         $count = 0;
-        $cutoff = now()->subDays((int) config('export.import_retention_days', 30));
+        $cutoff = now()->subDays($this->configInt('export.import_retention_days', 30));
 
         DataImport::query()->where('created_at', '<', $cutoff)->orderBy('id')->chunkById(200, function ($imports) use (&$count): void {
             foreach ($imports as $import) {
@@ -218,10 +218,10 @@ class ImportService implements ImportServiceInterface
         $format = str_ends_with($import->path, '.xlsx') ? 'xlsx' : 'csv';
         $user = User::query()->find($import->user_id);
         $locale = $user?->locale ?: app()->getLocale();
-        $max = (int) config('export.import.max_rows', 50000);
-        $batchSize = max(1, (int) config('export.import.batch_size', 500));
-        $sampleMax = (int) config('export.import.sample_rows', 10);
-        $errorMax = (int) config('export.import.error_sample', 50);
+        $max = $this->configInt('export.import.max_rows', 50000);
+        $batchSize = max(1, $this->configInt('export.import.batch_size', 500));
+        $sampleMax = $this->configInt('export.import.sample_rows', 10);
+        $errorMax = $this->configInt('export.import.error_sample', 50);
 
         $source = $this->localCopy($import);
         $errTmp = tempnam(sys_get_temp_dir(), 'imperr_');
@@ -347,7 +347,7 @@ class ImportService implements ImportServiceInterface
             $user = User::query()->find($import->user_id);
 
             if ($user !== null) {
-                app(NotificationServiceInterface::class)->notify($user, 'import_finished', ['import_id' => $import->getKey(), 'message' => $message]);
+                app(NotificationServiceInterface::class)->notify($user, 'import_finished', ['import_id' => $import->id, 'message' => $message]);
             }
         } catch (Throwable $e) {
             LogService::warning('No se pudo notificar la importación', ['import_id' => $import->getKey(), 'error' => $e->getMessage()]);
@@ -359,7 +359,20 @@ class ImportService implements ImportServiceInterface
         $name = Str::ulid().'.csv';
         $stored = $this->files->upload(new UploadedFile($tmp, $name, 'text/csv', null, true), 'imports/errors', $name, $this->files->diskFor(false), false);
 
-        return $stored['path'];
+        $path = $stored['path'];
+        if (! is_string($path)) {
+            throw new \UnexpectedValueException('El almacenamiento no devolvió la ruta del informe');
+        }
+
+        return $path;
+    }
+
+    private function configInt(string $key, int $default): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 
     /**

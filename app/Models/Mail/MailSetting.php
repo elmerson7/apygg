@@ -81,7 +81,10 @@ class MailSetting extends Model
             $value = $value ? '1' : '0';
         }
 
-        return self::updateOrCreate(['key' => $key], ['value' => (string) $value]);
+        /** @var scalar|null $scalar */
+        $scalar = $value;
+
+        return self::updateOrCreate(['key' => $key], ['value' => (string) $scalar]);
     }
 
     /**

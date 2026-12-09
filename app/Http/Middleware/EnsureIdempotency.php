@@ -32,13 +32,17 @@ class EnsureIdempotency
 
     public function handle(Request $request, Closure $next, string $mode = 'optional'): SymfonyResponse
     {
-        $methods = array_map('strtoupper', (array) config('idempotency.methods', ['POST', 'PATCH']));
+        /** @var list<string> $configuredMethods */
+        $configuredMethods = config('idempotency.methods', ['POST', 'PATCH']);
+        $methods = array_map(strtoupper(...), $configuredMethods);
 
         if (! config('idempotency.enabled', true) || ! in_array($request->method(), $methods, true)) {
             return $next($request);
         }
 
-        $header = (string) config('idempotency.header', 'Idempotency-Key');
+        /** @var string|null $configuredHeader */
+        $configuredHeader = config('idempotency.header', 'Idempotency-Key');
+        $header = (string) $configuredHeader;
         $key = $request->header($header);
 
         if ($key === null || $key === '') {
@@ -49,7 +53,10 @@ class EnsureIdempotency
             return $next($request);
         }
 
-        if (strlen($key) > (int) config('idempotency.max_key_length', 255) || ! preg_match('/^[\x21-\x7E]+$/', $key)) {
+        /** @var int $maxKeyLength */
+        $maxKeyLength = config('idempotency.max_key_length', 255);
+
+        if (strlen($key) > $maxKeyLength || ! preg_match('/^[\x21-\x7E]+$/', $key)) {
             throw IdempotencyException::invalid($header);
         }
 
@@ -82,8 +89,10 @@ class EnsureIdempotency
 
         $body = $response->getContent();
         $status = $response->getStatusCode();
+        /** @var int $maxResponseBytes */
+        $maxResponseBytes = config('idempotency.max_response_bytes', 65536);
 
-        if ($body === false || ! $this->shouldStore($status) || strlen($body) > (int) config('idempotency.max_response_bytes', 65536)) {
+        if ($body === false || ! $this->shouldStore($status) || strlen($body) > $maxResponseBytes) {
             $this->idempotency->release($reservation);
 
             return $response;
@@ -125,7 +134,9 @@ class EnsureIdempotency
      */
     private function storableHeaders(SymfonyResponse $response): array
     {
-        $denied = array_map('strtolower', (array) config('idempotency.sensitive_headers', []));
+        /** @var list<string> $sensitiveHeaders */
+        $sensitiveHeaders = config('idempotency.sensitive_headers', []);
+        $denied = array_map(strtolower(...), $sensitiveHeaders);
         $headers = [];
 
         foreach ($response->headers->allPreserveCase() as $name => $values) {
@@ -140,13 +151,22 @@ class EnsureIdempotency
     /** Quién actúa: la clave es de este actor y no de otro. */
     private function actor(Request $request): string
     {
-        if ($request->attributes->get('authenticated_via') === 'api-key' && $request->attributes->get('api_key_id')) {
-            return 'api_key:'.$request->attributes->get('api_key_id');
+        $apiKeyId = $request->attributes->get('api_key_id');
+
+        if ($request->attributes->get('authenticated_via') === 'api-key' && $apiKeyId && is_scalar($apiKeyId)) {
+            return 'api_key:'.$apiKeyId;
         }
 
         $user = $request->user();
 
-        return $user !== null ? 'user:'.$user->getAuthIdentifier() : 'ip:'.$request->ip();
+        if ($user === null) {
+            return 'ip:'.$request->ip();
+        }
+
+        /** @var int|string $identifier */
+        $identifier = $user->getAuthIdentifier();
+
+        return 'user:'.$identifier;
     }
 
     /** Hash del cuerpo canónico: mismas claves en otro orden dan el mismo hash. */

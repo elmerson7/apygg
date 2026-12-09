@@ -43,7 +43,7 @@ abstract class BaseFormRequest extends FormRequest
     /**
      * Mensajes comunes: salen de `lang/<idioma>/validation.php` (idioma resuelto por petición).
      *
-     * @return array<string, mixed>
+     * @return array<string, string>
      */
     protected function getCommonMessages(): array
     {
@@ -53,7 +53,7 @@ abstract class BaseFormRequest extends FormRequest
     /**
      * Mensajes personalizados (sobrescribir en clases hijas)
      *
-     * @return array<string, mixed>
+     * @return array<string, string>
      */
     protected function getCustomMessages(): array
     {
@@ -71,7 +71,7 @@ abstract class BaseFormRequest extends FormRequest
     /**
      * Nombres de atributo comunes: salen de `lang/<idioma>/validation.php` (`attributes`).
      *
-     * @return array<string, mixed>
+     * @return array<string, string>
      */
     protected function getCommonAttributes(): array
     {
@@ -81,7 +81,7 @@ abstract class BaseFormRequest extends FormRequest
     /**
      * Atributos personalizados (sobrescribir en clases hijas)
      *
-     * @return array<string, mixed>
+     * @return array<string, string>
      */
     protected function getCustomAttributes(): array
     {

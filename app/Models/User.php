@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Contracts\LocaleResolverInterface;
+use App\Helpers\Cfg;
 use App\Http\Middleware\ResolveTenant;
 use App\Models\Logs\ActivityLog;
 use App\Support\Tenancy\PermissionTeams;
@@ -267,7 +268,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             return false;
         }
 
-        return $this->can((string) config('backoffice.permission', 'backoffice.access'));
+        return $this->can(Cfg::string('backoffice.permission', 'backoffice.access'));
     }
 
     /**

@@ -21,11 +21,14 @@ class ExportController extends Controller
 
     public function store(StoreExportRequest $request): JsonResponse
     {
+        /** @var array<string, mixed> $filters */
+        $filters = (array) $request->validated('filters', []);
+
         $export = $this->exports->request(
             $this->authUser($request),
             (string) $request->route('exporter'),
-            (string) $request->validated('format'),
-            (array) $request->validated('filters', []),
+            $request->string('format')->toString(),
+            $filters,
         );
 
         return $this->sendSuccess(new DataExportResource($export), 'Exportación encolada', 202);

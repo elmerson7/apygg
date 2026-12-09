@@ -16,10 +16,15 @@ class BackupDatabaseCommand extends Command
         $this->info('Creando backup de la base de datos...');
 
         try {
+            /** @var string $database */
             $database = config('database.connections.pgsql.database');
+            /** @var string $username */
             $username = config('database.connections.pgsql.username');
+            /** @var string $password */
             $password = config('database.connections.pgsql.password');
+            /** @var string $host */
             $host = config('database.connections.pgsql.host');
+            /** @var string|int $port */
             $port = config('database.connections.pgsql.port');
 
             $timestamp = now()->format('Y-m-d_H-i-s');
@@ -36,7 +41,7 @@ class BackupDatabaseCommand extends Command
                 'PGPASSWORD=%s pg_dump -h %s -p %s -U %s -d %s -F c -f %s',
                 escapeshellarg($password),
                 escapeshellarg($host),
-                escapeshellarg($port),
+                escapeshellarg((string) $port),
                 escapeshellarg($username),
                 escapeshellarg($database),
                 escapeshellarg($backupPath)

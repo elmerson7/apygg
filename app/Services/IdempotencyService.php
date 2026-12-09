@@ -24,7 +24,7 @@ class IdempotencyService implements IdempotencyInterface
 
     public function begin(?int $tenantId, string $actor, string $key, string $method, string $path, string $requestHash): Reservation
     {
-        $deadline = microtime(true) + max(0, (int) config('idempotency.wait_ms', 0)) / 1000;
+        $deadline = microtime(true) + max(0, $this->configInt('idempotency.wait_ms', 0)) / 1000;
 
         while (true) {
             $reservation = $this->attempt($tenantId, $actor, $key, $method, $path, $requestHash);
@@ -39,7 +39,7 @@ class IdempotencyService implements IdempotencyInterface
 
     public function complete(Reservation $reservation, int $status, array $headers, string $body): bool
     {
-        $ttl = max(1, (int) config('idempotency.ttl_hours', 24));
+        $ttl = max(1, $this->configInt('idempotency.ttl_hours', 24));
 
         return DB::table('idempotency_keys')
             ->where('id', $reservation->id)
@@ -86,8 +86,9 @@ class IdempotencyService implements IdempotencyInterface
         // Dos vueltas bastan en la práctica; el bucle cubre filas que desaparecen entre el INSERT y el SELECT.
         for ($i = 0; $i < 5; $i++) {
             $token = (string) Str::uuid();
-            $lockUntil = now()->addSeconds(max(1, (int) config('idempotency.lock_seconds', 120)));
+            $lockUntil = now()->addSeconds(max(1, $this->configInt('idempotency.lock_seconds', 120)));
 
+            /** @var \stdClass|null $inserted */
             $inserted = DB::selectOne(
                 'INSERT INTO idempotency_keys (tenant_id, actor, key, token, method, path, request_hash, state, expires_at, created_at, updated_at)
                  VALUES (?, ?, ?, ?, ?, ?, ?, \'processing\', ?, ?, ?)
@@ -148,5 +149,13 @@ class IdempotencyService implements IdempotencyInterface
         }
 
         return new Reservation(Reservation::IN_PROGRESS);
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

@@ -113,10 +113,15 @@ final class ProviderIdentityResolver implements SocialIdentityResolverInterface
             return;
         }
 
+        /** @var scalar|null $clientId */
+        $clientId = $config['client_id'];
+        /** @var scalar|null $clientSecret */
+        $clientSecret = $config['client_secret'];
+
         $response = Http::timeout(5)
-            ->withBasicAuth((string) $config['client_id'], (string) $config['client_secret'])
+            ->withBasicAuth((string) $clientId, (string) $clientSecret)
             ->acceptJson()
-            ->post(str_replace('{client_id}', rawurlencode((string) $config['client_id']), $url), ['access_token' => $token]);
+            ->post(str_replace('{client_id}', rawurlencode((string) $clientId), $url), ['access_token' => $token]);
 
         if (! $response->successful()) {
             throw SocialLoginException::invalid();

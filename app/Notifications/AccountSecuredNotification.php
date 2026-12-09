@@ -28,7 +28,9 @@ class AccountSecuredNotification extends Notification implements HasMailTemplate
 
     public function __construct()
     {
-        $this->onQueue(config('mail-system.queue', 'default'));
+        /** @var string|null $queue */
+        $queue = config('mail-system.queue', 'default');
+        $this->onQueue($queue);
         $this->afterCommit();
     }
 

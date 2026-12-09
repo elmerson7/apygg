@@ -6,6 +6,7 @@ use App\Contracts\LocaleResolverInterface;
 use App\Contracts\NotificationDeliveryServiceInterface;
 use App\Contracts\NotificationPreferenceServiceInterface;
 use App\Integrations\Exceptions\IntegrationException;
+use App\Integrations\Sms\SmsChannel;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserDevice;
@@ -13,6 +14,7 @@ use App\Notifications\NotificationType;
 use App\Notifications\TypedNotification;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Notifications\ChannelManager;
+use Illuminate\Notifications\Channels\MailChannel;
 use Illuminate\Notifications\Notification;
 use InvalidArgumentException;
 use Throwable;
@@ -68,25 +70,29 @@ class DeliveryChannel
     ): void {
         $type = $notification->notificationType();
         $retry = null;
+        /** @var int $userId */
+        $userId = $user->getKey();
 
-        $this->withLocale($locales->localeFor($user), function () use ($user, $notification, $type, $preferences, $deliveries, $channels, $tenants, &$retry): void {
+        $this->withLocale($locales->localeFor($user), function () use ($user, $userId, $notification, $type, $preferences, $deliveries, $channels, $tenants, &$retry): void {
             foreach ($type->channels as $channel) {
                 $skip = $this->skipReason($user, $channel, $preferences, $tenants, $type);
 
                 if ($skip !== null) {
-                    $deliveries->markSkipped((string) $notification->id, (int) $user->getKey(), $type->key, $channel, $skip);
+                    $deliveries->markSkipped((string) $notification->id, $userId, $type->key, $channel, $skip);
 
                     continue;
                 }
 
-                $delivery = $deliveries->claim((string) $notification->id, (int) $user->getKey(), $type->key, $channel);
+                $delivery = $deliveries->claim((string) $notification->id, $userId, $type->key, $channel);
 
                 if ($delivery === null) {
                     continue; // ya enviada, o la tiene otro intento en curso
                 }
 
                 try {
-                    $channels->driver(self::DRIVERS[$channel])->send($user, $notification);
+                    /** @var SmsChannel|MailChannel|InboxChannel|PushChannel $driver */
+                    $driver = $channels->driver(self::DRIVERS[$channel]);
+                    $driver->send($user, $notification);
                     $deliveries->markSent($delivery);
                 } catch (Throwable $e) {
                     $deliveries->markFailed($delivery, $e);

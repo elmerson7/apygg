@@ -76,7 +76,9 @@ final class LoadDataPurger
 
     private function fixGlobalSequence(): void
     {
-        $name = (string) config('billing.invoice.sequence', 'billing_invoice');
+        /** @var scalar|null $configName */
+        $configName = config('billing.invoice.sequence', 'billing_invoice');
+        $name = (string) $configName;
 
         DB::transaction(function () use ($name): void {
             $rows = DB::table('sequences')->whereNull('tenant_id')->where('name', $name)->lockForUpdate()->get();
@@ -85,6 +87,7 @@ final class LoadDataPurger
                 $query = DB::table('invoices')->where('number_scope', 'global')
                     ->when($row->period !== '', fn ($q) => $q->whereRaw('extract(year from issued_at)::int = ?', [(int) $row->period]));
 
+                /** @var int|string|null $max */
                 $max = $query->selectRaw("max((substring(number from '[0-9]+\$'))::bigint) as m")->value('m');
 
                 if ($max === null) {

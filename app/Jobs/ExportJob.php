@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\ExportServiceInterface;
+use App\Helpers\Cfg;
 use App\Models\DataExport;
 use App\Models\Tenant;
 use App\Support\Tenancy\TenantContext;
@@ -19,7 +20,7 @@ class ExportJob extends Job
         parent::__construct();
 
         $this->tries = 1;
-        $this->timeout = (int) config('export.job_timeout', 600);
+        $this->timeout = Cfg::int('export.job_timeout', 600);
     }
 
     public function process(ExportServiceInterface $exports, TenantContext $context): void

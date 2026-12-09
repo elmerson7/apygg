@@ -4,6 +4,7 @@ namespace App\Http\Resources\Tenancy;
 
 use App\Http\Resources\BaseResource;
 use App\Models\User;
+use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -19,7 +20,10 @@ class TenantMemberResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var User $user */
         $user = $this->resource;
+
+        $joinedAt = $user->getAttribute('tenant_joined_at');
 
         return [
             'user_id' => $user->id,
@@ -27,8 +31,8 @@ class TenantMemberResource extends BaseResource
             'email' => $user->email,
             'role' => $user->getAttribute('tenant_role'),
             'status' => $user->getAttribute('tenant_status'),
-            'joined_at' => $user->getAttribute('tenant_joined_at') !== null
-                ? Carbon::parse($user->getAttribute('tenant_joined_at'))->toIso8601String()
+            'joined_at' => is_string($joinedAt) || $joinedAt instanceof DateTimeInterface
+                ? Carbon::parse($joinedAt)->toIso8601String()
                 : null,
         ];
     }

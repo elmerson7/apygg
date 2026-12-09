@@ -104,7 +104,9 @@ class LlmAgent
                 ];
             }
 
-            $message = $response->raw['choices'][0]['message'] ?? null;
+            $choices = $response->raw['choices'] ?? null;
+            $firstChoice = is_array($choices) ? ($choices[0] ?? null) : null;
+            $message = is_array($firstChoice) ? ($firstChoice['message'] ?? null) : null;
 
             if (! is_array($message)) {
                 return [
@@ -116,6 +118,9 @@ class LlmAgent
             }
 
             $pending = $message['tool_calls'] ?? [];
+            if (! is_array($pending)) {
+                $pending = [];
+            }
 
             // Sin llamadas a herramientas, esta es la respuesta final.
             if (empty($pending)) {
@@ -130,8 +135,11 @@ class LlmAgent
             $messages[] = $message;
 
             foreach ($pending as $toolCall) {
-                $name = (string) ($toolCall['function']['name'] ?? '');
-                $arguments = $toolCall['function']['arguments'] ?? '{}';
+                $toolCall = is_array($toolCall) ? $toolCall : [];
+                $function = is_array($toolCall['function'] ?? null) ? $toolCall['function'] : [];
+                $toolName = $function['name'] ?? '';
+                $name = is_scalar($toolName) ? (string) $toolName : '';
+                $arguments = $function['arguments'] ?? '{}';
                 $args = is_string($arguments) ? json_decode($arguments, true) : $arguments;
                 $args = is_array($args) ? $args : [];
 
@@ -152,7 +160,7 @@ class LlmAgent
 
                 $messages[] = [
                     'role' => 'tool',
-                    'tool_call_id' => (string) ($toolCall['id'] ?? ''),
+                    'tool_call_id' => is_scalar($toolCall['id'] ?? null) ? (string) $toolCall['id'] : '',
                     'content' => is_string($result) ? $result : json_encode($result, JSON_UNESCAPED_UNICODE),
                 ];
             }
