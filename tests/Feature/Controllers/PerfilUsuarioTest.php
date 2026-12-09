@@ -132,3 +132,42 @@ test('un usuario actualiza sus preferencias con un Form Request valido', functio
         ->putJson('/user/preferences', ['theme' => 'morado'])
         ->assertUnprocessable();
 });
+
+test('editar el perfil rechaza un telefono ya usado por otro usuario, aunque cambie el formato', function () {
+    $otro = User::factory()->create();
+    $otro->profile()->create(['phone' => '+34 600 000 001']);
+    $user = User::factory()->create();
+
+    $this->withHeaders(cabeceraPerfil($user))
+        ->putJson('/user/profile', ['phone' => '+34600000001'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('phone');
+
+    expect($user->fresh()->profile?->phone)->toBeNull();
+});
+
+test('editar el perfil permite conservar el propio telefono y vaciarlo', function () {
+    $user = User::factory()->create();
+    $user->profile()->create(['phone' => '+34 600 000 002']);
+
+    $this->withHeaders(cabeceraPerfil($user))->putJson('/user/profile', ['phone' => '+34600000002'])->assertOk();
+    $this->withHeaders(cabeceraPerfil($user))->putJson('/user/profile', ['phone' => null])->assertOk();
+});
+
+test('el telefono de un usuario borrado queda libre', function () {
+    $borrado = User::factory()->create();
+    $borrado->profile()->create(['phone' => '+34600000003']);
+    $borrado->delete();
+    $user = User::factory()->create();
+
+    $this->withHeaders(cabeceraPerfil($user))->putJson('/user/profile', ['phone' => '+34600000003'])->assertOk();
+});
+
+test('editar el perfil rechaza un username con arroba', function () {
+    $user = User::factory()->create();
+
+    $this->withHeaders(cabeceraPerfil($user))
+        ->putJson('/user/profile', ['username' => 'victima@example.com'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('username');
+});

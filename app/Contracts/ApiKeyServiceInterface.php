@@ -43,11 +43,11 @@ interface ApiKeyServiceInterface
     public function revoke(string $keyId): bool;
 
     /**
-     * Revocar TODAS las API Keys de un usuario, en todos sus tenants (p. ej. al bloquearlo).
+     * Revocar TODAS las API Keys de un usuario, en todos sus tenants (p. ej. al bloquearlo o al restablecer su contraseña).
      *
      * @return int Número de keys revocadas
      */
-    public function revokeAllForUser(int $userId): int;
+    public function revokeAllForUser(int $userId, string $reason = 'blacklist'): int;
 
     /**
      * Rotar una API Key (crear nueva y mantener antigua por período de gracia)
@@ -96,4 +96,9 @@ interface ApiKeyServiceInterface
      * @param  string  $scope  Scope a verificar
      */
     public function hasScope(ApiKey $apiKey, string $scope): bool;
+
+    /**
+     * ¿Sigue el dueño de la key pudiendo conceder ese scope? (misma regla que al crearla; se aplica en cada petición)
+     */
+    public function ownerStillGrants(ApiKey $apiKey, string $scope): bool;
 }

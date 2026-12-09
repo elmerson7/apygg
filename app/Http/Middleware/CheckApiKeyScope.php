@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Contracts\ApiKeyServiceInterface;
 use App\Enums\ErrorCode;
 use App\Helpers\ApiResponse;
 use App\Models\ApiKey;
@@ -25,6 +26,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class CheckApiKeyScope
 {
+    public function __construct(private readonly ApiKeyServiceInterface $apiKeys) {}
+
     /**
      * Handle an incoming request.
      *
@@ -76,12 +79,13 @@ class CheckApiKeyScope
 
         // Verificar si la key tiene alguno de los scopes requeridos
         // Si se pasan múltiples scopes, la key necesita tener al menos uno
+        // Además, el dueño debe seguir pudiendo concederlo (si perdió el rol o el permiso, la key no vale).
         $hasScope = false;
         $checkedScopes = [];
 
         foreach ($scopes as $scope) {
             $checkedScopes[] = $scope;
-            if ($apiKey->hasScope($scope)) {
+            if ($apiKey->hasScope($scope) && $this->apiKeys->ownerStillGrants($apiKey, $scope)) {
                 $hasScope = true;
                 break;
             }

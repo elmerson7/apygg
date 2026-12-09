@@ -1,12 +1,17 @@
 <?php
 
+use App\Contracts\PasswordServiceInterface;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ApiKeyService;
+use App\Services\CacheService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 uses(RefreshDatabase::class);
@@ -212,4 +217,93 @@ test('un admin sí crea una key con el comodín', function () {
     $this->withHeaders(akJwt(akAdmin()))
         ->postJson('/api-keys', ['name' => 'Total', 'scopes' => ['*']])
         ->assertCreated();
+});
+
+test('una key pierde el acceso cuando su dueño pierde el permiso del scope', function () {
+    Route::middleware(['auth:api-key', 'api-key-scope:users.read'])->get('/_test/ak-users', fn () => response()->noContent());
+    $user = akUsuario();
+    $user->givePermissionTo('users.read');
+    [$key] = akCrear($user, ['users.read']);
+
+    $this->getJson('/_test/ak-users', ['X-API-Key' => $key])->assertStatus(204);
+
+    $user->revokePermissionTo('users.read');
+    app('auth')->forgetGuards();
+
+    $this->getJson('/_test/ak-users', ['X-API-Key' => $key])
+        ->assertForbidden()
+        ->assertJsonPath('code', 'insufficient_scope');
+});
+
+test('una key con comodín de un ex admin deja de valer', function () {
+    $admin = akAdmin();
+    [$key] = akCrear($admin, ['*']);
+
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertOk();
+
+    $admin->removeRole('admin');
+    app('auth')->forgetGuards();
+
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertForbidden();
+});
+
+test('una key con un scope de datos propios sigue valiendo aunque el dueño no tenga rol', function () {
+    $user = User::factory()->create();
+    [$key] = akCrear($user, ['profile.read']);
+
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertOk();
+});
+
+test('restablecer la contraseña revoca las API keys del usuario', function () {
+    $user = akUsuario();
+    [$key] = akCrear($user, ['profile.read']);
+    $token = app(PasswordServiceInterface::class)->generateResetToken($user);
+
+    expect(app(PasswordServiceInterface::class)->resetPassword($user->email, $token, 'Nueva-Clave-123!'))->toBeTrue();
+
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertUnauthorized();
+    expect(ApiKey::query()->where('user_id', $user->id)->count())->toBe(0);
+});
+
+test('un reset con token inválido no toca las API keys', function () {
+    $user = akUsuario();
+    [$key] = akCrear($user, ['profile.read']);
+
+    expect(app(PasswordServiceInterface::class)->resetPassword($user->email, 'token-falso', 'Nueva-Clave-123!'))->toBeFalse();
+
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertOk();
+});
+
+test('el cambio normal de contraseña no revoca las API keys', function () {
+    $user = akUsuario();
+    $user->forceFill(['password' => Hash::make('Clave-Actual-123!')])->save();
+    [$key] = akCrear($user, ['profile.read']);
+
+    expect(app(PasswordServiceInterface::class)->changePassword($user, 'Clave-Actual-123!', 'Otra-Clave-456!'))->toBeTrue();
+
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertOk();
+});
+
+test('revocar todas las keys no limpia la cache hasta confirmar la transaccion', function () {
+    $user = akUsuario();
+    $key = app(ApiKeyService::class)->create($user, 'una', ['profile.read'])['key'];
+    $apiKey = ApiKey::where('user_id', $user->id)->firstOrFail();
+    $cacheKey = 'api_key:'.$apiKey->key;
+    CacheService::set($cacheKey, 'valida', 60);
+
+    try {
+        DB::transaction(function () use ($user) {
+            app(ApiKeyService::class)->revokeAllForUser($user->id, 'prueba');
+
+            throw new RuntimeException('se deshace');
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect(CacheService::has($cacheKey))->toBeTrue()->and(ApiKey::where('user_id', $user->id)->count())->toBe(1);
+
+    DB::transaction(fn () => app(ApiKeyService::class)->revokeAllForUser($user->id, 'prueba'));
+
+    expect(CacheService::has($cacheKey))->toBeFalse();
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertUnauthorized();
 });

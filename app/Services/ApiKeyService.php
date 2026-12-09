@@ -187,18 +187,25 @@ class ApiKeyService implements ApiKeyServiceInterface
         return (bool) $deleted;
     }
 
-    public function revokeAllForUser(int $userId): int
+    public function revokeAllForUser(int $userId, string $reason = 'blacklist'): int
     {
-        return TenantQuery::withoutTenant(function () use ($userId) {
+        return TenantQuery::withoutTenant(function () use ($userId, $reason) {
             $keys = ApiKey::query()->where('user_id', $userId)->get();
 
             foreach ($keys as $apiKey) {
-                $this->clearKeyCache($apiKey->key);
                 $apiKey->delete();
-                LogService::logActivity('deleted', ApiKey::class, $apiKey->id, ['name' => $apiKey->name, 'reason' => 'blacklist']);
+                LogService::logActivity('deleted', ApiKey::class, $apiKey->id, ['name' => $apiKey->name, 'reason' => $reason]);
             }
 
-            $this->clearUserCache($userId);
+            // Tras el commit: si la transacción de fuera se deshace, las keys siguen vivas y la caché no debe vaciarse a medias
+            // (sin transacción, afterCommit corre en el acto).
+            $claves = $keys->pluck('key')->all();
+            DB::afterCommit(function () use ($claves, $userId): void {
+                foreach ($claves as $clave) {
+                    $this->clearKeyCache($clave);
+                }
+                $this->clearUserCache($userId);
+            });
 
             return $keys->count();
         }, 'revocar las API keys de un usuario bloqueado');
@@ -494,31 +501,58 @@ class ApiKeyService implements ApiKeyServiceInterface
      */
     protected function assertScopesGrantable(User $user, array $scopes): void
     {
-        if ($user->isAdmin()) {
-            return;
-        }
-
-        $selfScopes = (array) config('api-keys.self_scopes', []);
-
         foreach ($scopes as $scope) {
+            if ($this->canGrantScope($user, $scope)) {
+                continue;
+            }
+
             if ($scope === '*') {
                 throw BusinessLogicException::ruleViolation('Solo un administrador puede crear una API Key con el scope "*"', 'API_KEY_SCOPE_NOT_ALLOWED');
             }
 
-            if (in_array($scope, $selfScopes, true)) {
-                continue;
-            }
-
-            try {
-                $granted = $user->checkPermissionTo($scope, 'api');
-            } catch (PermissionDoesNotExist) {
-                $granted = false;
-            }
-
-            if (! $granted) {
-                throw BusinessLogicException::ruleViolation("No puedes conceder el scope '{$scope}': no tienes ese permiso", 'API_KEY_SCOPE_NOT_ALLOWED');
-            }
+            throw BusinessLogicException::ruleViolation("No puedes conceder el scope '{$scope}': no tienes ese permiso", 'API_KEY_SCOPE_NOT_ALLOWED');
         }
+    }
+
+    /**
+     * Misma regla que al crear la key, aplicada al usarla: un admin concede todo; `*` solo un admin;
+     * el resto, un scope de `api-keys.self_scopes` o un permiso que el usuario tiene (estricto).
+     */
+    private function canGrantScope(User $user, string $scope): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        if ($scope === '*') {
+            return false;
+        }
+
+        if (in_array($scope, (array) config('api-keys.self_scopes', []), true)) {
+            return true;
+        }
+
+        try {
+            return $user->checkPermissionTo($scope, 'api');
+        } catch (PermissionDoesNotExist) {
+            return false;
+        }
+    }
+
+    /**
+     * ¿Sigue el dueño pudiendo conceder lo que la key le da para este scope? Se comprueba en cada petición:
+     * si perdió el rol o el permiso tras crear la key, la key deja de valer para ese scope. Una key con `*`
+     * exige que el dueño siga siendo admin.
+     */
+    public function ownerStillGrants(ApiKey $apiKey, string $scope): bool
+    {
+        $owner = $apiKey->user;
+
+        if (! $owner instanceof User) {
+            return false;
+        }
+
+        return $this->canGrantScope($owner, in_array('*', $apiKey->scopes ?? [], true) ? '*' : $scope);
     }
 
     /**

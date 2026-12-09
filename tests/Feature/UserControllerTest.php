@@ -302,3 +302,18 @@ test('puede obtener actividad de un usuario', function () {
             'data',
         ]);
 });
+
+test('crear un usuario rechaza un username con arroba', function () {
+    $admin = User::factory()->admin()->create();
+    $token = JWTAuth::fromUser($admin);
+    $role = Role::where('name', 'user')->first();
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson('/users', [
+            'first_name' => 'New', 'last_name' => 'User', 'username' => 'otro@example.com',
+            'email' => 'newuser@example.com', 'password' => 'Password123!',
+            'identity_document' => '12345678', 'role_ids' => [$role->id],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('username');
+});

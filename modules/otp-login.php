@@ -13,6 +13,7 @@ return [
         'app/Http/Requests/Auth/OtpRequestRequest.php',
         'app/Http/Requests/Auth/OtpVerifyRequest.php',
         'app/Models/LoginOtp.php',
+        'app/Notifications/AccountSecuredNotification.php',
         'app/Notifications/LoginCodeNotification.php',
         'app/Services/Otp',
         'config/otp-login.php',
