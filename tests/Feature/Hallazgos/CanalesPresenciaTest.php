@@ -4,9 +4,12 @@ use App\Enums\TenantMembershipStatus;
 use App\Http\Controllers\Auth\BroadcastAuthController;
 use App\Models\User;
 use Illuminate\Broadcasting\Broadcasters\Broadcaster;
+use Illuminate\Broadcasting\BroadcastManager;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
+use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use Tests\Support\InteractsWithTenancy;
 
 uses(RefreshDatabase::class, InteractsWithTenancy::class);
@@ -94,4 +97,45 @@ test('la autenticación de canales no devuelve el mensaje de la excepción inter
 
     expect($res->getStatusCode())->toBe(403)
         ->and($res->getContent())->not->toContain('SQLSTATE')->not->toContain('10.0.0.5');
+});
+
+test('POST /broadcasting/auth con JWT llega al controller y autoriza solo el canal propio', function () {
+    config([
+        'broadcasting.default' => 'reverb',
+        'broadcasting.connections.reverb.key' => 'k',
+        'broadcasting.connections.reverb.secret' => 's',
+        'broadcasting.connections.reverb.app_id' => '1',
+    ]);
+    app(BroadcastManager::class)->purge('reverb');
+    require base_path('routes/channels.php'); // los canales viven en la instancia del driver
+    $user = User::factory()->create();
+    $otro = User::factory()->create();
+    $this->postJson('/broadcasting/auth', ['channel_name' => 'private-private-user.'.$user->id, 'socket_id' => '123.456'])
+        ->assertUnauthorized();
+
+    $headers = ['Authorization' => 'Bearer '.JWTAuth::fromUser($user)];
+
+    $this->withHeaders($headers)
+        ->postJson('/broadcasting/auth', ['channel_name' => 'private-private-user.'.$user->id, 'socket_id' => '123.456'])
+        ->assertOk()->assertJsonStructure(['auth']);
+
+    $this->withHeaders($headers)
+        ->postJson('/broadcasting/auth', ['channel_name' => 'private-private-user.'.$otro->id, 'socket_id' => '123.456'])
+        ->assertForbidden();
+});
+
+test('POST /broadcasting/auth con broadcasting apagado responde 404 sin reportar una excepcion', function () {
+    config(['broadcasting.default' => 'null']);
+    app(BroadcastManager::class)->purge('null');
+    $user = User::factory()->create();
+    $reportados = [];
+    $this->app->make(ExceptionHandler::class)->reportable(function (Throwable $e) use (&$reportados) {
+        $reportados[] = $e;
+    });
+
+    $this->withHeaders(['Authorization' => 'Bearer '.JWTAuth::fromUser($user)])
+        ->postJson('/broadcasting/auth', ['channel_name' => 'private-private-user.'.$user->id, 'socket_id' => '123.456'])
+        ->assertNotFound();
+
+    expect($reportados)->toBe([]);
 });

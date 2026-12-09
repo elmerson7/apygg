@@ -24,7 +24,8 @@ class DataExportResource extends BaseResource
             'id' => $export->id,
             'exporter' => $export->exporter,
             'format' => $export->format,
-            'filters' => $export->filters,
+            // Sin filtros: objeto vacío `{}` (un array PHP vacío saldría como `[]`, que el contrato no admite).
+            'filters' => $export->filters === [] ? new \stdClass : $export->filters,
             'status' => $export->status,
             'total_rows' => $export->total_rows,
             'size' => $export->size,

@@ -11,6 +11,7 @@ use App\Http\Requests\Tenancy\StoreTenantInvitationRequest;
 use App\Http\Resources\Tenancy\TenantInvitationResource;
 use App\Http\Resources\Tenancy\TenantResource;
 use App\Models\User;
+use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -63,6 +64,7 @@ class TenantInvitationController extends Controller
     /**
      * Aceptar con el token del correo. NO usa el middleware `tenant` (el invitado aún no es miembro).
      */
+    #[Response(404, 'El token no corresponde a ninguna invitación', type: 'array{success: false, message: string, code: string, request_id: string}')]
     public function accept(AcceptTenantInvitationRequest $request): JsonResponse
     {
         $tenant = $this->invitations->accept($this->actor($request), (string) $request->validated('token'));

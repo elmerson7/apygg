@@ -24,8 +24,13 @@ class BroadcastAuthController extends Controller
      * Endpoint usado por Laravel Echo para autenticar canales privados
      *
      * POST /broadcasting/auth
+     *
+     * Éxito: el cuerpo crudo que Echo espera (`{"auth": "..."}`, y `channel_data` en presencia), sin el envelope
+     * de la API; los drivers pusher/reverb devuelven un array, que Laravel serializa como JSON.
+     *
+     * @return JsonResponse|array<string, mixed>
      */
-    public function authenticate(Request $request): JsonResponse
+    public function authenticate(Request $request): JsonResponse|array
     {
         // Laravel Echo envía el channel_name y socket_id
         $channelName = $request->input('channel_name');
@@ -45,6 +50,12 @@ class BroadcastAuthController extends Controller
         try {
             $response = Broadcast::auth($request);
 
+            // Con BROADCAST_CONNECTION=null/log el driver devuelve null: no hay broadcasting, no es un fallo que reportar.
+            if (! is_array($response) && ! $response instanceof JsonResponse) {
+                return $this->sendError('Broadcasting no está habilitado', 404);
+            }
+
+            /** @var JsonResponse|array<string, mixed> $response */
             return $response;
         } catch (AccessDeniedHttpException) {
             return $this->sendError('No autorizado para este canal', 403);

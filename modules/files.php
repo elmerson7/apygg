@@ -43,6 +43,7 @@ return [
         'tests/Concurrency/CuotaDeArchivosConcurrenteTest.php',
         'tests/Concurrency/SubidaPorPartesConcurrenteTest.php',
         'tests/Feature/Files',
+        'tests/Contract/ArchivosContractTest.php',
         'tests/Integration/ClamAvIntegracionTest.php',
         'tests/Integration/SubidaPorPartesS3Test.php',
         'tests/Support/FakeMalwareScanner.php',

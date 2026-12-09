@@ -52,6 +52,7 @@ return [
         'resources/views/billing',
         'routes/api/billing.php',
         'tests/Feature/Billing',
+        'tests/Contract/BillingContractTest.php',
         'tests/Concurrency/FacturacionConcurrenteTest.php',
         'tests/Concurrency/CobrosConcurrentesTest.php',
         'tests/Support/InteractsWithBilling.php',

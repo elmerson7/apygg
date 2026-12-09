@@ -10,6 +10,7 @@ use App\Http\Requests\Billing\ChangePlanRequest;
 use App\Http\Requests\Billing\SubscribeRequest;
 use App\Http\Resources\Billing\SubscriptionResource;
 use App\Models\User;
+use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -29,6 +30,7 @@ class TenantSubscriptionController extends Controller
         return $this->sendSuccess($subscription === null ? null : new SubscriptionResource($subscription), 'Suscripción');
     }
 
+    #[Response(404, 'El plan o el precio no existe o no está disponible (`code`: `plan_not_found`)', type: 'array{success: false, message: string, code: string, request_id: string}')]
     public function store(SubscribeRequest $request): JsonResponse
     {
         $subscription = $this->subscriptions->subscribe(

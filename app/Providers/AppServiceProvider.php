@@ -75,6 +75,12 @@ class AppServiceProvider extends ServiceProvider
         if (class_exists(Webhook::class)) {
             Webhook::observe(WebhookObserver::class);
         }
+        // Canales de broadcasting (módulo reverb). Se cargan aquí y NO con `channels:` de bootstrap/app.php, que
+        // además registra la ruta web `POST /broadcasting/auth` y sombrearía la variante JWT de routes/api/auth.php.
+        if (is_file(base_path('routes/channels.php'))) { // module:reverb:start
+            require base_path('routes/channels.php');
+        } // module:reverb:end
+
         // Multiempresa: restaura el tenant del job en el worker y lo limpia al terminar (docs/multi-tenancy.md)
         foreach ([JobProcessing::class, JobProcessed::class, JobFailed::class, JobExceptionOccurred::class] as $event) {
             Event::listen($event, RestoreTenantForJob::class);

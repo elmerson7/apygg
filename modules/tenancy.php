@@ -60,6 +60,7 @@ return [
         'routes/api/tenant-onboarding.php',
         'routes/api/tenant-settings.php',
         'tests/Concurrency/InvitacionYAltaConcurrenteTest.php',
+        'tests/Contract/TenantContractTest.php',
         'tests/Feature/Hallazgos/TenancyOperacionesTest.php',
         'tests/Feature/I18n/AjustesRegionalesDelTenantTest.php',
         'tests/Feature/Tenancy/RangoDeEmpresaEnServicioTest.php',

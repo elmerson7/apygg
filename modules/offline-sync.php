@@ -21,6 +21,7 @@ return [
         'docs/offline-sync.md',
         'routes/api/sync.php',
         'tests/Concurrency/SyncBatchConcurrenteTest.php',
+        'tests/Contract/SincronizacionOfflineContractTest.php',
         'tests/Feature/OfflineSync',
         'tests/Support/SyncDemoItem.php',
         'tests/Support/SyncDemoPolicy.php',

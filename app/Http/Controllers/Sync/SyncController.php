@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\SyncsChanges;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Sync\SyncBatchRequest;
 use App\Http\Requests\Sync\SyncChangesRequest;
+use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 
@@ -20,6 +21,7 @@ class SyncController extends Controller
     public function __construct(private readonly OfflineSyncInterface $sync) {}
 
     /** GET /sync/{resource}?updated_since=... — cambios (y borrados) desde una marca. */
+    #[Response(403, 'Sin permiso de lectura sobre el recurso (se aplica por recurso en el servicio)', type: 'array{success: false, message: string, code: string, request_id: string}')]
     public function changes(SyncChangesRequest $request, string $resource): JsonResponse
     {
         $definition = $this->sync->definition($resource);

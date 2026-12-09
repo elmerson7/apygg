@@ -98,7 +98,9 @@ final class OpenApiValidator
     private static function spec(): object
     {
         if (self::$spec === null) {
-            $path = base_path('docs/openapi.json');
+            // `OPENAPI_SPEC` (ruta absoluta) permite validar contra otro documento, p. ej. uno
+            // exportado con un módulo apagado por defecto encendido (offline-sync); sin ella, el versionado.
+            $path = (string) (getenv('OPENAPI_SPEC') ?: base_path('docs/openapi.json'));
             if (! is_file($path)) {
                 throw new RuntimeException('Falta docs/openapi.json. Genéralo con: make openapi');
             }

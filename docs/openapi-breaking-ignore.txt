@@ -4,3 +4,17 @@
 #   <MÉTODO> <ruta> <mensaje>      p. ej.:  GET /legacy api removed without deprecation
 # Antes de cada línea, un comentario con el MOTIVO, la fecha y quién lo aprobó (mínimo: la versión de app que
 # ya no usa esa ruta). Quita la línea cuando el cambio ya esté en la rama base: solo hace falta para el PR que lo introduce.
+
+# 2026-12-09, revisión de pendientes. Aprobado por el dueño del repo en la sesión de Claude Code del 9-dic tras ver la lista.
+# Corrigen un contrato que estaba mal documentado (temporary-url, plans) o un endpoint que nunca funcionó (/broadcasting/auth
+# respondía siempre 403). Único cambio en el JSON real: `filters` vacío de los exports pasa de [] a {}.
+GET /admin/exports response property 'data/items/filters' list-of-types was widened by adding types 'null' to media type 'application/json' of response '200'
+POST /admin/exports/users response property 'data/filters' list-of-types was widened by adding types 'null' to media type 'application/json' of response '202'
+GET /admin/exports/{id} response property 'data/filters' list-of-types was widened by adding types 'null' to media type 'application/json' of response '200'
+POST /broadcasting/auth the response's body type/format changed from 'object'/'' to ''/'' for status '200'
+GET /files/{id}/temporary-url the 'data/expires_at' response's property type/format changed from 'null'/'' to 'string, null'/'' for status '200'
+GET /files/{id}/temporary-url the 'data/url' response's property type/format changed from 'string, null'/'' to 'string'/'' for status '200'
+GET /plans the 'data/items/limits' response's property type/format changed from 'string'/'' to 'object'/'' for status '200'
+GET /tenant/exports response property 'data/items/filters' list-of-types was widened by adding types 'null' to media type 'application/json' of response '200'
+POST /tenant/exports/members response property 'data/filters' list-of-types was widened by adding types 'null' to media type 'application/json' of response '202'
+GET /tenant/exports/{id} response property 'data/filters' list-of-types was widened by adding types 'null' to media type 'application/json' of response '200'

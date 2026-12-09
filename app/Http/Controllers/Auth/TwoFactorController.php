@@ -10,6 +10,7 @@ use App\Http\Requests\Auth\TwoFactorReauthRequest;
 use App\Http\Requests\Auth\TwoFactorVerifyRequest;
 use App\Http\Resources\Auth\AuthResource;
 use App\Models\User;
+use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -26,6 +27,7 @@ class TwoFactorController extends Controller
     /**
      * Completar el login con 2FA (código TOTP o de recuperación)
      */
+    #[Response(401, 'Desafío caducado/inexistente o código incorrecto', type: 'array{success: false, message: string, code: string, request_id: string}')]
     public function verify(TwoFactorVerifyRequest $request): JsonResponse
     {
         $result = $this->authService->verifyTwoFactor(
@@ -54,6 +56,7 @@ class TwoFactorController extends Controller
     /**
      * Iniciar la activación: secreto y URI `otpauth://` para el autenticador
      */
+    #[Response(422, 'El 2FA ya está activo', type: 'array{success: false, message: string, code: string, request_id: string}')]
     public function setup(Request $request): JsonResponse
     {
         return $this->sendSuccess($this->twoFactor->beginSetup($this->user($request)), 'Escanea el código y confirma con un código del autenticador');
