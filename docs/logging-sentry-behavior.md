@@ -31,7 +31,7 @@ Este documento explica cómo funciona Sentry en diferentes entornos, la diferenc
 ## Loggers Especializados vs LogService
 
 ### Loggers Especializados
-- **Ubicación**: `app/Infrastructure/Logging/Loggers/`
+- **Ubicación**: `app/Services/Logging/` (namespace `App\Services\Logging`)
 - **Ejemplos**: `ActivityLogger`, `AuthLogger`, `SecurityLogger`, `ApiLogger`
 - **Propósito**: Guardar logs estructurados en **tablas de base de datos**
 - **Tablas**: `logs_activity`, `logs_security`, `logs_api`
@@ -43,7 +43,7 @@ ActivityLogger::logCreated($user);
 ```
 
 ### LogService
-- **Ubicación**: `app/Infrastructure/Services/LogService.php`
+- **Ubicación**: `app/Services/LogService.php`
 - **Propósito**: Logging genérico con contexto enriquecido
 - **Destinos**:
   1. **Archivo**: `storage/logs/laravel.log` (todos los niveles según configuración)
@@ -131,7 +131,7 @@ LogService::error('Error en procesamiento', ['data' => $data]);
   - Canal `sentry`: Niveles por entorno
   - Canal `single`/`daily`: Niveles por entorno
   
-- **LogService**: `app/Infrastructure/Services/LogService.php`
+- **LogService**: `app/Services/LogService.php`
   - Envía automáticamente a Sentry cuando es `error` o `critical`
   - Respeta niveles configurados por entorno
 

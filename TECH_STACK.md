@@ -29,12 +29,9 @@ Extensiones PHP instaladas en la imagen: `pcntl`, `intl`, `zip`, `opcache`, `gd`
 | `laravel/telescope` | 5.24.0 | Depuración (provider registrado en `bootstrap/providers.php`) |
 | `chillerlan/php-qrcode` | 5.0.5 | QR del MFA TOTP del back-office (Filament 5 exige `^5.0`) |
 | `spatie/laravel-permission` | 8.5.0 | RBAC (roles, permisos, middlewares `permission:`/`role:`); guard `api`, teams apagado. Ver `docs/permissions.md` |
-| `filament/filament` | 5.11.4 | Back-office interno opcional (`app/Filament`, panel `backoffice`); trae Livewire 4.4.8. Ver `docs/backoffice.md` |
+| `filament/filament` | 5.12.4 | Back-office interno opcional (`app/Filament`, panel `backoffice`); trae Livewire 4.4.11. Ver `docs/backoffice.md` |
 | `openspout/openspout` | 4.33.0 | Lectura y escritura de CSV/XLSX en streaming (exportar/importar). Ver `docs/export-import.md` |
 | `dompdf/dompdf` | 3.1.6 | Único motor de PDF (`PdfRendererInterface`), PHP puro sin binarios externos |
-
-Dependencias del `composer.json` sin uso en `app/`, `config/`, `routes/` ni `bootstrap/` (comprobado con grep):
-
 
 ## Desarrollo y calidad
 
@@ -55,15 +52,24 @@ Dependencias del `composer.json` sin uso en `app/`, `config/`, `routes/` ni `boo
 
 | Servicio | Imagen | Notas |
 |---|---|---|
-| PostgreSQL | `postgres:18-alpine` (build propio) | Instala PostGIS y pgvector en `docker/postgres/Dockerfile`. El asistente RAG no usa pgvector (ver ARCHITECTURE.md). |
+| PostgreSQL | `postgres:18-alpine` (build propio) | Instala PostGIS y pgvector v0.8.1 (compilado) en `docker/postgres/Dockerfile`. El asistente RAG no usa pgvector (ver ARCHITECTURE.md). |
 | Redis | `redis:7.4-alpine` (build propio) | Caché, sesiones y cola (`QUEUE_CONNECTION=redis` por defecto en `config/queue.php`) |
-| PgBouncer | `pgbouncer/pgbouncer:latest` | Solo en el perfil `prod` (`docker-compose.yml`) |
-| Meilisearch | `getmeili/meilisearch:v1.16` | Solo con `SEARCH=true` (perfil `search`) |
+| PgBouncer | `pgbouncer/pgbouncer:1.25.2-20260920` (build propio, `docker/pgbouncer/Dockerfile`) | Solo en el perfil `prod` (`docker-compose.yml`) |
+| Meilisearch | `getmeili/meilisearch:v1.16` (build propio, `docker/meilisearch/Dockerfile`) | Solo en el perfil `search` (`docker-compose.yml`) |
+
+Servicios de desarrollo y opcionales (perfiles de `docker-compose.yml`):
+
+| Servicio | Imagen | Perfil |
+|---|---|---|
+| Mailpit | `axllent/mailpit:v1.34.0` | `dev` |
+| RustFS (S3 local) | `rustfs/rustfs:1.0.6` | `dev` |
+| curl (inicialización de buckets S3) | `curlimages/curl:8.11.1` | `dev` |
+| ClamAV | `clamav/clamav:1.5.5` | `clamav` |
 
 ## Contenedores y orquestación
 
 - Docker Compose v2 (`docker compose`). El `Makefile` lo llama con `--project-name` y `--env-file compose.env`.
-- Servicios de `docker-compose.yml`: `app`, `reverb`, `horizon`, `scheduler`, `postgres`, `redis`, y los opcionales `pgbouncer` y `meilisearch`.
+- Servicios de `docker-compose.yml`: `app`, `reverb`, `horizon`, `scheduler`, `postgres`, `redis`, y los opcionales `pgbouncer` (perfil `prod`), `meilisearch` (perfil `search`), `mailpit` y `rustfs` (perfil `dev`), `curl` (perfil `dev`) y `clamav` (perfil `clamav`).
 
 ## Integración continua
 
