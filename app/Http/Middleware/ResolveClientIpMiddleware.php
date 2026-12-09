@@ -75,6 +75,7 @@ class ResolveClientIpMiddleware
         // aquí: con TRUSTED_PROXIES mal configurado devuelve la IP que diga
         // X-Forwarded-For, y un atacante podría hacerse pasar por Cloudflare.
         $peerIp = $request->server->get('REMOTE_ADDR');
+        $peerIp = is_string($peerIp) ? $peerIp : null;
 
         if ($clientIp && $this->isCloudflareIp($peerIp) && $this->isValidIp($clientIp)) {
             $request->server->set('REMOTE_ADDR', $clientIp);
@@ -94,6 +95,7 @@ class ResolveClientIpMiddleware
 
         // Los rangos de config tienen prioridad; si están vacíos se usan los del
         // middleware (config() devolvería el array vacío, no el default).
+        /** @var list<string> $ranges */
         $ranges = str_contains($ip, ':')
             ? (config('security.cloudflare.ipv6') ?: self::CLOUDFLARE_IPV6_RANGES)
             : (config('security.cloudflare.ipv4') ?: self::CLOUDFLARE_IPV4_RANGES);

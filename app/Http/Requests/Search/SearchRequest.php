@@ -159,19 +159,19 @@ class SearchRequest extends BaseFormRequest
     /**
      * Obtener modelos a buscar (o todos si no se especifican)
      *
-     * @return array<string, mixed>
+     * @return array<string, class-string<Model>>
      */
     public function getModelsToSearch(): array
     {
         $requestedModels = $this->input('models', []);
 
-        if (empty($requestedModels)) {
+        if (empty($requestedModels) || ! is_array($requestedModels)) {
             return $this->availableModels;
         }
 
         $models = [];
         foreach ($requestedModels as $modelKey) {
-            if (isset($this->availableModels[$modelKey])) {
+            if (is_string($modelKey) && isset($this->availableModels[$modelKey])) {
                 $models[$modelKey] = $this->availableModels[$modelKey];
             }
         }

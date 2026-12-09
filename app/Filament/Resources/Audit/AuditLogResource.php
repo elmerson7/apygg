@@ -60,15 +60,15 @@ class AuditLogResource extends Resource
             ->filters([
                 Filter::make('tenant_id')->label('Empresa')
                     ->schema([TextInput::make('tenant_id')->label('ID de empresa')->numeric()])
-                    ->query(fn (Builder $query, array $data): Builder => $query->when($data['tenant_id'] ?? null, fn (Builder $q, mixed $id): Builder => $q->where('tenant_id', (int) $id))),
+                    ->query(fn (Builder $query, array $data): Builder => $query->when($data['tenant_id'] ?? null, fn (Builder $q, int|string $id): Builder => $q->where('tenant_id', (int) $id))),
                 Filter::make('actor_id')->label('Actor')
                     ->schema([TextInput::make('actor_id')->label('ID de actor')])
-                    ->query(fn (Builder $query, array $data): Builder => $query->when($data['actor_id'] ?? null, fn (Builder $q, mixed $id): Builder => $q->where('actor_id', (string) $id))),
+                    ->query(fn (Builder $query, array $data): Builder => $query->when($data['actor_id'] ?? null, fn (Builder $q, int|string $id): Builder => $q->where('actor_id', (string) $id))),
                 SelectFilter::make('actor_type')->label('Tipo de actor')
                     ->options(['user' => 'user', 'api_key' => 'api_key', 'system' => 'system']),
                 Filter::make('event')->label('Evento')
                     ->schema([TextInput::make('event')->label('Evento (exacto)')])
-                    ->query(fn (Builder $query, array $data): Builder => $query->when($data['event'] ?? null, fn (Builder $q, mixed $event): Builder => $q->where('event', (string) $event))),
+                    ->query(fn (Builder $query, array $data): Builder => $query->when($data['event'] ?? null, fn (Builder $q, int|string $event): Builder => $q->where('event', (string) $event))),
                 DateRangeFilter::make(),
             ])
             ->recordActions([ViewAction::make()]);

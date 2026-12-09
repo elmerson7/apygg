@@ -59,6 +59,6 @@ class RoleForm
 
         $name = Permission::query()->whereKey($permissionId)->value('name');
 
-        return $name !== null && $actor->checkPermissionTo($name);
+        return is_string($name) && $actor->checkPermissionTo($name);
     }
 }

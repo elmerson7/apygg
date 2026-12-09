@@ -38,7 +38,7 @@ class NotificationDeliveryService implements NotificationDeliveryServiceInterfac
                 $query->whereIn('status', [NotificationDelivery::STATUS_PENDING, NotificationDelivery::STATUS_FAILED])
                     ->orWhere(fn ($q) => $q
                         ->where('status', NotificationDelivery::STATUS_SENDING)
-                        ->where('claimed_at', '<', $now->copy()->subSeconds((int) config('notifications.deliveries.lease_seconds', 120))));
+                        ->where('claimed_at', '<', $now->copy()->subSeconds($this->configInt('notifications.deliveries.lease_seconds', 120))));
             })
             ->update([
                 'status' => NotificationDelivery::STATUS_SENDING,
@@ -103,10 +103,13 @@ class NotificationDeliveryService implements NotificationDeliveryServiceInterfac
 
     public function purge(int $days): int
     {
-        return NotificationDelivery::query()
+        /** @var int $purged */
+        $purged = NotificationDelivery::query()
             ->whereIn('status', [NotificationDelivery::STATUS_SENT, NotificationDelivery::STATUS_FAILED, NotificationDelivery::STATUS_SKIPPED])
             ->where('created_at', '<', now()->subDays($days))
             ->delete();
+
+        return $purged;
     }
 
     /**
@@ -119,5 +122,13 @@ class NotificationDeliveryService implements NotificationDeliveryServiceInterfac
             ->whereKey($delivery->getKey())
             ->where('status', NotificationDelivery::STATUS_SENDING)
             ->update([...$attributes, 'status' => $status, 'updated_at' => now()]);
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

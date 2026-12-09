@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Contracts\Mail\HasMailTemplate;
+use App\Helpers\Cfg;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -26,7 +27,9 @@ class VerifyEmailNotification extends Notification implements HasMailTemplate, S
 
     public function __construct(protected string $url, protected int $expireMinutes)
     {
-        $this->onQueue(config('mail-system.queue', 'default'));
+        /** @var string|null $queue */
+        $queue = config('mail-system.queue', 'default');
+        $this->onQueue($queue);
     }
 
     /**
@@ -46,7 +49,7 @@ class VerifyEmailNotification extends Notification implements HasMailTemplate, S
             ->action(__('messages.mail.email_verification.action'), $this->url)
             ->line(__('messages.mail.email_verification.expires', ['minutes' => $this->expireMinutes]))
             ->line(__('messages.mail.email_verification.ignore'))
-            ->salutation(__('messages.mail.email_verification.salutation', ['app' => config('app.name')]));
+            ->salutation(__('messages.mail.email_verification.salutation', ['app' => Cfg::string('app.name')]));
     }
 
     /**

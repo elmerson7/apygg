@@ -82,6 +82,7 @@ class UserController extends Controller
         $this->authorize('view', $user);
 
         // Cargar relaciones si se solicitan
+        /** @var string $include */
         $include = $request->get('include', '');
         if ($include) {
             $relations = explode(',', $include);
@@ -100,7 +101,9 @@ class UserController extends Controller
     public function store(StoreUserRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $roleIds = array_values(array_map('intval', $validated['role_ids'] ?? []));
+        /** @var array<int|string, int|string> $roleIdInput */
+        $roleIdInput = $validated['role_ids'] ?? [];
+        $roleIds = array_values(array_map(intval(...), $roleIdInput));
         unset($validated['role_ids']);
 
         // Mismo control que al asignar roles: nadie crea un usuario con un rol
@@ -162,12 +165,15 @@ class UserController extends Controller
         // `AssignRoleRequest::authorize()`: users.manage-roles + jerarquía
         // (no tocar admins ni dar más privilegios que los propios)
         $user = $this->userService->find($id);
+        /** @var array{role_ids: array<int|string, int|string>, reason?: string|null} $validated */
         $validated = $request->validated();
 
-        $roleIds = array_values(array_map('intval', $validated['role_ids']));
+        $roleIds = array_values(array_map(intval(...), $validated['role_ids']));
 
         // Cada rol que se añade o se quita debe poder ser asignado por quien actúa
-        $currentIds = $user->roles->pluck('id')->map(fn ($v) => (int) $v)->all();
+        /** @var list<int|string> $currentIdValues */
+        $currentIdValues = $user->roles->pluck('id')->all();
+        $currentIds = array_map(intval(...), $currentIdValues);
         $changed = array_merge(array_diff($roleIds, $currentIds), array_diff($currentIds, $roleIds));
         foreach (Role::whereIn('id', $changed)->get() as $role) {
             $this->authorize('assign', $role);
@@ -192,7 +198,9 @@ class UserController extends Controller
         $this->authorize('manageRoles', $user);
         $this->authorize('assign', Role::findOrFail($roleId));
 
-        $reason = $this->audit->requireReason('user.roles-change', $request->input('reason'));
+        /** @var string|null $reasonInput */
+        $reasonInput = $request->input('reason');
+        $reason = $this->audit->requireReason('user.roles-change', $reasonInput);
 
         $user = $this->userService->removeRole($id, $roleId);
 
@@ -211,6 +219,7 @@ class UserController extends Controller
         // Solo puede ver su propia actividad o si tiene permiso users.read
         $this->authorize('view', $user);
 
+        /** @var int $perPage */
         $perPage = $request->get('per_page', 15);
         $activityLogs = $this->userService->getActivityLogs($id, $perPage);
 

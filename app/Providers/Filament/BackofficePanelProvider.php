@@ -93,10 +93,15 @@ class BackofficePanelProvider extends PanelProvider
 
     public function panel(Panel $panel): Panel
     {
+        /** @var string $path */
+        $path = config('backoffice.path');
+        /** @var string|null $brand */
+        $brand = config('backoffice.brand');
+
         return $panel
             ->id('backoffice')
-            ->path(config('backoffice.path'))
-            ->brandName(config('backoffice.brand'))
+            ->path($path)
+            ->brandName($brand)
             ->colors(['primary' => Color::Indigo])
             // Sesión web con el guard `web` puesto a mano: bajo Octane el guard por defecto
             // puede ser `api` (JWT) si una petición anterior lo cambió.

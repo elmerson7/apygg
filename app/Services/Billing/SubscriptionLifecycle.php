@@ -125,7 +125,9 @@ class SubscriptionLifecycle implements SubscriptionLifecycleInterface
         }
 
         $subscription->renewal_attempts++;
-        $schedule = array_values(array_map('intval', (array) config('billing.dunning.retry_days', [1, 3, 5])));
+        /** @var array<int|string, scalar> $retryDays */
+        $retryDays = (array) config('billing.dunning.retry_days', [1, 3, 5]);
+        $schedule = array_values(array_map('intval', $retryDays));
         $attempt = $subscription->renewal_attempts;
 
         if ($attempt <= count($schedule)) {
@@ -207,6 +209,7 @@ class SubscriptionLifecycle implements SubscriptionLifecycleInterface
 
     public function updateStillApplies(Subscription $subscription, Invoice $invoice): bool
     {
+        /** @var array{from_plan_price_id?: int|string, period_start?: string} $meta */
         $meta = (array) $invoice->metadata;
 
         return $invoice->billing_reason === InvoiceReason::Update

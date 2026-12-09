@@ -96,8 +96,9 @@ class FileUploadController extends Controller
             return $this->sendError('No tienes permiso para esta subida', 403);
         }
 
-        /** @var list<int> $numbers */
-        $numbers = array_map('intval', (array) $request->validated('part_numbers'));
+        /** @var list<int|string> $partNumbers */
+        $partNumbers = (array) $request->validated('part_numbers');
+        $numbers = array_map(intval(...), $partNumbers);
 
         return $this->sendSuccess($this->uploads->presignParts($intent, $numbers));
     }

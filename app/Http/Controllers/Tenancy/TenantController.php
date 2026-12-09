@@ -25,8 +25,8 @@ class TenantController extends Controller
         $user = $request->user();
 
         $tenant = $this->onboarding->createTenant($user, [
-            'name' => (string) $request->validated('name'),
-            'slug' => (string) $request->validated('slug'),
+            'name' => $request->string('name')->toString(),
+            'slug' => $request->string('slug')->toString(),
         ]);
 
         $mine = $this->onboarding->tenantsOf($user)->firstWhere('id', $tenant->id) ?? $tenant;

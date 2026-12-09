@@ -38,6 +38,7 @@ class TenantContext
 
     public function id(): ?int
     {
+        /** @var int|string|null $id */
         $id = $this->tenant?->getKey();
 
         return $id === null ? null : (int) $id;
@@ -63,9 +64,12 @@ class TenantContext
 
     public function set(Tenant $tenant): void
     {
+        /** @var int|string $key */
+        $key = $tenant->getKey();
+
         $this->tenant = $tenant;
-        Context::addHidden(self::CONTEXT_KEY, (int) $tenant->getKey());
-        $this->syncPermissionsTeam((int) $tenant->getKey());
+        Context::addHidden(self::CONTEXT_KEY, (int) $key);
+        $this->syncPermissionsTeam((int) $key);
     }
 
     public function clear(): void

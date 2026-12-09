@@ -208,11 +208,14 @@ class SettingsRegistry implements SettingsRegistryInterface
         $tenantId = $this->tenants->id();
 
         // CacheService prefija `t<id>:` solo: la copia de un tenant nunca la lee otro.
-        return CacheService::remember(
+        /** @var array<string, mixed> $values */
+        $values = CacheService::remember(
             self::TENANT_CACHE_KEY,
-            (int) config('settings.cache_ttl', 60),
+            $this->configInt('settings.cache_ttl', 60),
             fn (): array => (array) (Tenant::query()->whereKey($tenantId)->value('settings') ?? [])
         );
+
+        return $values;
     }
 
     private function platformOverride(SettingDefinition $definition): mixed
@@ -258,5 +261,13 @@ class SettingsRegistry implements SettingsRegistryInterface
             'group' => $definition->group,
             'description' => $definition->description,
         ];
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

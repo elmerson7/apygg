@@ -44,19 +44,29 @@ class RedisTestCommand extends Command
             return Command::FAILURE;
         }
 
+        /** @var scalar|null $queueConnection */
         $queueConnection = config('queue.default');
         $this->info('✅ Queue connection: '.$queueConnection);
 
+        /** @var scalar|null $sessionDriver */
         $sessionDriver = config('session.driver');
         $this->info('✅ Session driver: '.$sessionDriver);
 
         $this->newLine();
         $this->info('Redis Configuration:');
-        $this->line('   Host: '.config('database.redis.default.host'));
-        $this->line('   Port: '.config('database.redis.default.port'));
-        $this->line('   Database: '.config('database.redis.default.database'));
-        $this->line('   Max Retries: '.config('database.redis.default.max_retries'));
-        $this->line('   Backoff Algorithm: '.config('database.redis.default.backoff_algorithm'));
+        /** @var array<string, scalar|null> $redisConfig */
+        $redisConfig = [
+            'host' => config('database.redis.default.host'),
+            'port' => config('database.redis.default.port'),
+            'database' => config('database.redis.default.database'),
+            'max_retries' => config('database.redis.default.max_retries'),
+            'backoff_algorithm' => config('database.redis.default.backoff_algorithm'),
+        ];
+        $this->line('   Host: '.$redisConfig['host']);
+        $this->line('   Port: '.$redisConfig['port']);
+        $this->line('   Database: '.$redisConfig['database']);
+        $this->line('   Max Retries: '.$redisConfig['max_retries']);
+        $this->line('   Backoff Algorithm: '.$redisConfig['backoff_algorithm']);
 
         $this->newLine();
         $this->info('✅ All Redis tests passed!');

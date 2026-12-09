@@ -59,9 +59,12 @@ class HealthController extends Controller
             $statusCode = 503;
         }
 
+        /** @var string|null $release */
+        $release = config('app.release');
+
         return response()->json([
             'status' => $overallStatus,
-            'release' => (string) config('app.release'),
+            'release' => (string) $release,
             'timestamp' => now()->toIso8601String(),
             'services' => $services,
         ], $statusCode);

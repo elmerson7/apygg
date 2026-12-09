@@ -13,6 +13,7 @@ use App\Enums\PaymentStatus;
 use App\Events\Billing\InvoicePaid;
 use App\Events\Billing\PaymentFailed;
 use App\Exceptions\BillingException;
+use App\Helpers\Cfg;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Integrations\Exceptions\RateLimitedError;
 use App\Integrations\Exceptions\TransientIntegrationError;
@@ -228,7 +229,7 @@ class PaymentProcessor implements PaymentProcessorInterface
             $subscription = Subscription::query()->whereKey($invoice->subscription_id)->lockForUpdate()->firstOrFail();
             $invoice = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail();
 
-            $lease = now()->addSeconds((int) config('billing.payment.lease_seconds', 120));
+            $lease = now()->addSeconds(Cfg::int('billing.payment.lease_seconds', 120));
 
             $pending = Payment::query()->where('invoice_id', $invoiceId)->where('status', PaymentStatus::Pending->value)->lockForUpdate()->first();
 
@@ -262,7 +263,9 @@ class PaymentProcessor implements PaymentProcessorInterface
                 return [$pending, $invoice];
             }
 
-            $attempt = (int) Payment::query()->where('invoice_id', $invoiceId)->max('attempt') + 1;
+            /** @var int|string|null $maxAttempt */
+            $maxAttempt = Payment::query()->where('invoice_id', $invoiceId)->max('attempt');
+            $attempt = (int) $maxAttempt + 1;
 
             $payment = new Payment;
             $payment->forceFill([
@@ -302,7 +305,7 @@ class PaymentProcessor implements PaymentProcessorInterface
                 return new ChargeResult(false, '', 'invoice_void', 'La factura se anuló antes de cobrarse.');
             }
 
-            if ($payment->tries > (int) config('billing.payment.max_transient_tries', 5)) {
+            if ($payment->tries > Cfg::int('billing.payment.max_transient_tries', 5)) {
                 // Agotados los intentos: se da por fallido SOLO en una pasada que no envía nada y tras confirmar en la pasarela
                 // (ya pasado el backoff) que no existe. Confirmarlo justo después de un envío que dio timeout no vale: la
                 // pasarela puede seguir procesándolo y el intento `a+1` (otra clave) cobraría dos veces.
@@ -402,14 +405,14 @@ class PaymentProcessor implements PaymentProcessorInterface
             if ($result instanceof IntegrationException) {
                 // Resultado incierto: sigue `pending` con la misma clave. Pasar a fallido (`gateway_unavailable`) solo lo hace
                 // `run()` tras confirmar en la pasarela que el cobro no existe.
-                $payment->forceFill(['claimed_until' => now()->addSeconds((int) config('billing.payment.transient_backoff_seconds', 300))])->save();
+                $payment->forceFill(['claimed_until' => now()->addSeconds(Cfg::int('billing.payment.transient_backoff_seconds', 300))])->save();
 
                 return PaymentOutcome::Pending;
             }
 
             if ($result->processing) {
                 // La pasarela aún no decide (p. ej. un débito): el webhook lo resolverá; la conciliación lo vigila.
-                $payment->forceFill(['gateway_payment_id' => $result->paymentId, 'claimed_until' => now()->addSeconds((int) config('billing.payment.transient_backoff_seconds', 300))])->save();
+                $payment->forceFill(['gateway_payment_id' => $result->paymentId, 'claimed_until' => now()->addSeconds(Cfg::int('billing.payment.transient_backoff_seconds', 300))])->save();
 
                 return PaymentOutcome::Pending;
             }
@@ -419,7 +422,7 @@ class PaymentProcessor implements PaymentProcessorInterface
                 $payment->forceFill([
                     'status' => PaymentStatus::RequiresAction,
                     'gateway_payment_id' => $result->paymentId,
-                    'claimed_until' => now()->addHours((int) config('billing.payment.requires_action_hours', 24)),
+                    'claimed_until' => now()->addHours(Cfg::int('billing.payment.requires_action_hours', 24)),
                 ])->save();
 
                 return PaymentOutcome::RequiresAction;

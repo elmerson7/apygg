@@ -14,9 +14,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $tableName = (string) config('permission.table_names.roles', 'roles');
+        /** @var string $tableName */
+        $tableName = config('permission.table_names.roles', 'roles');
         $teams = (bool) config('permission.teams');
-        $teamKey = (string) config('permission.column_names.team_foreign_key', 'tenant_id');
+        /** @var string $teamKey */
+        $teamKey = config('permission.column_names.team_foreign_key', 'tenant_id');
 
         Schema::create($tableName, function (Blueprint $table) use ($teams, $teamKey) {
             $table->id();
@@ -43,6 +45,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists((string) config('permission.table_names.roles', 'roles'));
+        /** @var string $tableName */
+        $tableName = config('permission.table_names.roles', 'roles');
+
+        Schema::dropIfExists($tableName);
     }
 };

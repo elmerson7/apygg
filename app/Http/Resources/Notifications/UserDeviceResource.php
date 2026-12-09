@@ -20,6 +20,7 @@ class UserDeviceResource extends BaseResource
     public function toArray(Request $request): array
     {
         /** @var UserDevice $device */
+        /** @var UserDevice $device */
         $device = $this->resource;
 
         return [

@@ -22,10 +22,12 @@ class InboxController extends Controller
     public function index(IndexInboxRequest $request): JsonResponse
     {
         $perPage = $request->integer('per_page') ?: null;
+        /** @var string|null $type */
+        $type = $request->validated('type');
 
         return $this->sendPaginated($this->inbox->paginate(
             $this->authUser($request),
-            ['unread' => $request->boolean('unread'), 'type' => $request->validated('type')],
+            ['unread' => $request->boolean('unread'), 'type' => $type],
             $perPage,
         ));
     }

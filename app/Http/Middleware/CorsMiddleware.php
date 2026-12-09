@@ -23,11 +23,17 @@ class CorsMiddleware
     public function handle(Request $request, Closure $next): Response
     {
         // Obtener configuración de CORS
+        /** @var list<string> $allowedOrigins */
         $allowedOrigins = config('cors.allowed_origins', []);
+        /** @var list<string> $allowedMethods */
         $allowedMethods = config('cors.allowed_methods', []);
+        /** @var list<string> $allowedHeaders */
         $allowedHeaders = config('cors.allowed_headers', []);
+        /** @var list<string> $exposedHeaders */
         $exposedHeaders = config('cors.exposed_headers', []);
+        /** @var int $maxAge */
         $maxAge = config('cors.max_age', 3600);
+        /** @var bool $supportsCredentials */
         $supportsCredentials = config('cors.supports_credentials', true);
 
         // Obtener origen de la petición

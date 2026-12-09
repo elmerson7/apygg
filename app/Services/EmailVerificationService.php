@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\EmailVerificationServiceInterface;
 use App\Exceptions\ApiException;
+use App\Helpers\Cfg;
 use App\Models\User;
 use App\Notifications\VerifyEmailNotification;
 use Illuminate\Support\Facades\RateLimiter;
@@ -24,7 +25,7 @@ class EmailVerificationService implements EmailVerificationServiceInterface
     {
         $enviado = RateLimiter::attempt(
             $this->limiterKey($user),
-            max(1, (int) config('auth.email_verification.resend_per_hour', 3)),
+            max(1, Cfg::int('auth.email_verification.resend_per_hour', 3)),
             function () use ($user): void {
                 $this->send($user);
             },
@@ -77,14 +78,16 @@ class EmailVerificationService implements EmailVerificationServiceInterface
 
     private function sign(User $user, int $expira): string
     {
-        $clave = hash_hmac('sha256', 'email-verification', (string) config('app.key'));
+        $clave = hash_hmac('sha256', 'email-verification', Cfg::string('app.key'));
 
         return hash_hmac('sha256', $user->id.'|'.mb_strtolower($user->email).'|'.$expira, $clave);
     }
 
     private function url(User $user): string
     {
-        $base = (string) (config('auth.email_verification.url') ?: url('/verify-email'));
+        /** @var string|null $configuredUrl */
+        $configuredUrl = config('auth.email_verification.url');
+        $base = (string) ($configuredUrl ?: url('/verify-email'));
         $query = http_build_query(['token' => $this->makeToken($user)]);
 
         $fragment = '';
@@ -98,7 +101,7 @@ class EmailVerificationService implements EmailVerificationServiceInterface
 
     private function expireMinutes(): int
     {
-        return max(1, (int) config('auth.email_verification.expire_minutes', 1440));
+        return max(1, Cfg::int('auth.email_verification.expire_minutes', 1440));
     }
 
     private function limiterKey(User $user): string

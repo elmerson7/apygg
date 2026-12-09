@@ -166,6 +166,7 @@ class RolePolicy
         }
 
         foreach ($role->permissions()->pluck('name') as $permissionName) {
+            /** @var string $permissionName */
             if (! $user->checkPermissionTo($permissionName)) {
                 return false;
             }

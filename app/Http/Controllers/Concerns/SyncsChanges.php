@@ -36,24 +36,35 @@ trait SyncsChanges
      */
     protected function syncChanges(Request $request, Builder $query, Closure $present): JsonResponse
     {
-        $serverTime = now()->subSeconds(max(0, (int) config('offline-sync.clock_skew_seconds', 5)));
+        /** @var int|string $clockSkew */
+        $clockSkew = config('offline-sync.clock_skew_seconds', 5);
+        $serverTime = now()->subSeconds(max(0, (int) $clockSkew));
 
         if ($request->query('updated_since') !== null && $request->query('updated_since') !== '') {
-            $since = Carbon::parse((string) $request->query('updated_since'))->setTimezone((string) config('app.timezone'));
+            /** @var string $updatedSince */
+            $updatedSince = $request->query('updated_since');
+            /** @var string|null $timezone */
+            $timezone = config('app.timezone');
+            $since = Carbon::parse($updatedSince)->setTimezone((string) $timezone);
             $query->where($query->getModel()->getTable().'.updated_at', '>=', $since);
         }
 
-        $max = max(1, (int) config('offline-sync.max_page_size', 500));
+        /** @var int|string $maxPageSize */
+        $maxPageSize = config('offline-sync.max_page_size', 500);
+        $max = max(1, (int) $maxPageSize);
         $table = $query->getModel()->getTable();
 
         if (in_array(SoftDeletes::class, class_uses_recursive($query->getModel()), true)) {
             $query->withoutGlobalScope(SoftDeletingScope::class);
         }
 
+        /** @var int|string $pageSize */
+        $pageSize = config('offline-sync.page_size', 100);
+
         $paginator = $query
             ->orderBy("{$table}.updated_at")
             ->orderBy($query->getModel()->getQualifiedKeyName())
-            ->cursorPaginate($this->perPage($request, (int) config('offline-sync.page_size', 100), $max))
+            ->cursorPaginate($this->perPage($request, (int) $pageSize, $max))
             ->through(fn (Model $m) => $present($m));
 
         return $this->sendCursorPaginated($paginator, [

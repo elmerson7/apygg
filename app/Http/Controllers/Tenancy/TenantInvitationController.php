@@ -38,7 +38,7 @@ class TenantInvitationController extends Controller
         $invitation = $this->invitations->invite(
             $this->activeTenant($request),
             $this->actor($request),
-            (string) $request->validated('email'),
+            $request->string('email')->toString(),
             $request->role(),
         );
 
@@ -67,7 +67,7 @@ class TenantInvitationController extends Controller
     #[Response(404, 'El token no corresponde a ninguna invitación', type: 'array{success: false, message: string, code: string, request_id: string}')]
     public function accept(AcceptTenantInvitationRequest $request): JsonResponse
     {
-        $tenant = $this->invitations->accept($this->actor($request), (string) $request->validated('token'));
+        $tenant = $this->invitations->accept($this->actor($request), $request->string('token')->toString());
 
         return $this->sendSuccess(new TenantResource($tenant), 'Invitación aceptada');
     }

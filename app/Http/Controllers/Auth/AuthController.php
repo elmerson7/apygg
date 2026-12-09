@@ -34,6 +34,7 @@ class AuthController extends Controller
     #[BodyParameter('password', 'Contraseña del usuario (mínimo 8 caracteres)', required: true, example: 'password')]
     public function login(LoginRequest $request): JsonResponse
     {
+        /** @var string $login */
         $login = $request->input('login');
 
         $result = $this->authService->authenticate(
@@ -60,6 +61,7 @@ class AuthController extends Controller
     {
         /** @var array{name: string, email: string, password: string} $data */
         $data = $request->validated();
+        /** @var array{user: User, tokens: array{access_token: string, refresh_token: string}} $result */
         $result = $this->authService->register($data);
         $user = $result['user'];
 
@@ -102,15 +104,15 @@ class AuthController extends Controller
     {
         $refreshToken = $request->input('refresh_token');
 
-        if (! $refreshToken) {
+        if (! is_string($refreshToken) || ! $refreshToken) {
             return $this->sendError('Refresh token no proporcionado', 401);
         }
 
         // Renovar tokens (con rotación). Un token inválido o expirado lanza
         // JWTException y el handler responde 401.
+        /** @var array{access_token: string, refresh_token: string, user: User} $result */
         $result = $this->authService->refreshToken($refreshToken);
-        /** @var array{access_token: string, refresh_token: string} $tokens */
-        $tokens = $result;
+        $tokens = ['access_token' => $result['access_token'], 'refresh_token' => $result['refresh_token']];
 
         return $this->sendSuccess(
             $this->authPayload($result['user'], $tokens),

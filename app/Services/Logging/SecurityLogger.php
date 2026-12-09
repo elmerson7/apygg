@@ -86,7 +86,7 @@ class SecurityLogger
                     'detected_at' => now()->toIso8601String(),
                     'route' => $request->route()?->getName(),
                     'url' => $request->fullUrl(),
-                ], Redactor::redact($details)),
+                ], self::redactDetails($details)),
             ]);
 
             // Log crítico para actividades sospechosas (solo si no estamos en modo testing)
@@ -242,7 +242,7 @@ class SecurityLogger
                 'user_agent' => $request->userAgent(),
                 'details' => array_merge([
                     'logged_at' => now()->toIso8601String(),
-                ], Redactor::redact($details)),
+                ], self::redactDetails($details)),
             ]);
         } catch (\Exception $e) {
             LogService::error('Failed to log security event', [
@@ -253,5 +253,17 @@ class SecurityLogger
 
             return null;
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     * @return array<string, mixed>
+     */
+    private static function redactDetails(array $details): array
+    {
+        /** @var array<string, mixed> $redacted */
+        $redacted = Redactor::redact($details);
+
+        return $redacted;
     }
 }

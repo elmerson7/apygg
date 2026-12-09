@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Helpers\Cfg;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -81,7 +82,7 @@ class InboundWebhookReceipt extends EloquentModel
      */
     public static function leaseSeconds(): int
     {
-        return max((int) config('integrations.inbound_webhooks.lease_seconds', 180), (int) config('queue.job_timeout', 60) + 30);
+        return max(Cfg::int('integrations.inbound_webhooks.lease_seconds', 180), Cfg::int('queue.job_timeout', 60) + 30);
     }
 
     /** Segundos que faltan para que caduque el reclamo vigente (0 si no hay reclamo `processing` vigente). */

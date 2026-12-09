@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Contracts\Mail\HasMailTemplate;
+use App\Helpers\Cfg;
 use App\Integrations\Sms\SmsMessage;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
@@ -36,11 +37,13 @@ class TypedNotification extends Notification implements HasMailTemplate, ShouldQ
         public readonly string $type,
         public readonly array $params = [],
     ) {
-        $this->tries = max(1, (int) config('notifications.tries', 3));
-        $this->backoff = array_values(array_map('intval', (array) config('notifications.backoff', [10, 60])));
+        $this->tries = max(1, Cfg::int('notifications.tries', 3));
+        /** @var array<int, int|string> $backoff */
+        $backoff = (array) config('notifications.backoff', [10, 60]);
+        $this->backoff = array_values(array_map(intval(...), $backoff));
         $this->tenantId = app(TenantContext::class)->id();
 
-        $this->onQueue((string) config('notifications.queue', 'default'));
+        $this->onQueue(Cfg::string('notifications.queue', 'default'));
         $this->afterCommit();
     }
 

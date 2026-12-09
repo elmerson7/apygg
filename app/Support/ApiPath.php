@@ -17,6 +17,7 @@ final class ApiPath
     /** `v1`, `/v1`, `v1/` y `/v1/` -> `v1`; vacío -> ''. */
     public static function normalize(mixed $raw): string
     {
+        /** @var scalar|\Stringable|null $raw */
         return trim(trim((string) $raw), '/');
     }
 
@@ -95,7 +96,10 @@ final class ApiPath
         $clean = trim($path, '/');
         $clean = $clean === '' ? '/' : $clean;
 
-        foreach ((array) config('api.unprefixed', []) as $pattern) {
+        /** @var array<array-key, scalar|\Stringable|null> $unprefixed */
+        $unprefixed = (array) config('api.unprefixed', []);
+
+        foreach ($unprefixed as $pattern) {
             $pattern = $pattern === '/' ? '/' : trim((string) $pattern, '/');
 
             if (Str::is($pattern, $clean)) {

@@ -93,6 +93,7 @@ class MailService implements MailServiceInterface
                     continue;
                 }
 
+                /** @var array{email: string, name?: string|null} $item */
                 $recipients[] = ['email' => $item['email'], 'name' => $item['name'] ?? null];
 
                 continue;

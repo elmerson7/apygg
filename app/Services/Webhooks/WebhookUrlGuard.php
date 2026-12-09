@@ -58,7 +58,9 @@ class WebhookUrlGuard
         $host = strtolower(trim($parts['host'], '[]'));
         $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
         $isLiteral = filter_var($host, FILTER_VALIDATE_IP) !== false;
-        $trusted = in_array($host, array_map('strtolower', (array) config('webhooks.ssrf.allowed_hosts', [])), true);
+        /** @var list<string> $allowedHosts */
+        $allowedHosts = (array) config('webhooks.ssrf.allowed_hosts', []);
+        $trusted = in_array($host, array_map('strtolower', $allowedHosts), true);
 
         $ips = $isLiteral ? [$host] : $this->resolver->resolve($host);
         if ($ips === []) {

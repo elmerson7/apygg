@@ -155,7 +155,7 @@ class LlmGateway
      */
     public function maxAttempts(array $options = []): int
     {
-        return (int) ($this->llmParams($options)['max_attempts'] ?? 2);
+        return $this->intOf($this->llmParams($options)['max_attempts'] ?? 2);
     }
 
     /**
@@ -163,7 +163,7 @@ class LlmGateway
      */
     public function maxIterations(array $options = []): int
     {
-        return (int) ($this->llmParams($options)['max_iterations'] ?? 6);
+        return $this->intOf($this->llmParams($options)['max_iterations'] ?? 6);
     }
 
     /**
@@ -177,8 +177,8 @@ class LlmGateway
             return new NullProvider;
         }
 
-        $url = (string) config('llm.url');
-        $apiKey = (string) config('llm.api_key');
+        $url = $this->textOf(config('llm.url'));
+        $apiKey = $this->textOf(config('llm.api_key'));
 
         return match ($entry['provider']) {
             'deepseek' => new DeepSeekProvider($url, $apiKey, $entry['model']),
@@ -189,7 +189,7 @@ class LlmGateway
 
     protected function credentialsConfigured(): bool
     {
-        return (string) config('llm.url') !== '' && (string) config('llm.api_key') !== '';
+        return $this->textOf(config('llm.url')) !== '' && $this->textOf(config('llm.api_key')) !== '';
     }
 
     /**
@@ -203,7 +203,7 @@ class LlmGateway
 
         $config = config("features.llm.{$this->useCase}");
 
-        return $config === null ? true : (bool) ($config['enabled'] ?? true);
+        return is_array($config) ? (bool) ($config['enabled'] ?? true) : true;
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -230,11 +230,11 @@ class LlmGateway
     protected function recordFailure(): void
     {
         $key = $this->circuitKey();
-        $threshold = (int) config('llm.circuit.failures', 5);
-        $openSecs = (int) config('llm.circuit.open_secs', 60);
-        $countTtl = (int) config('llm.circuit.count_ttl', 300);
+        $threshold = $this->intOf(config('llm.circuit.failures', 5));
+        $openSecs = $this->intOf(config('llm.circuit.open_secs', 60));
+        $countTtl = $this->intOf(config('llm.circuit.count_ttl', 300));
 
-        $failures = (int) Cache::get($key, 0) + 1;
+        $failures = $this->intOf(Cache::get($key, 0)) + 1;
         Cache::put($key, $failures, $countTtl);
 
         if ($failures >= $threshold) {
@@ -463,5 +463,15 @@ class LlmGateway
             meta: $this->meta,
             error: $error,
         );
+    }
+
+    private function intOf(mixed $value): int
+    {
+        return is_scalar($value) ? (int) $value : 0;
+    }
+
+    private function textOf(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 }

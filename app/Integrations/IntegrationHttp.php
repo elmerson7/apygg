@@ -2,6 +2,7 @@
 
 namespace App\Integrations;
 
+use App\Helpers\Cfg;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Integrations\Exceptions\PermanentIntegrationError;
 use App\Integrations\Exceptions\QuotaExceededError;
@@ -23,8 +24,11 @@ class IntegrationHttp
 {
     public static function client(string $service): PendingRequest
     {
-        return Http::timeout((int) config("integrations.{$service}.http.timeout", config('integrations.defaults.timeout', 10)))
-            ->connectTimeout((int) config('integrations.defaults.connect_timeout', 3))
+        /** @var int $defaultTimeout */
+        $defaultTimeout = config('integrations.defaults.timeout', 10);
+
+        return Http::timeout(Cfg::int("integrations.{$service}.http.timeout", $defaultTimeout))
+            ->connectTimeout(Cfg::int('integrations.defaults.connect_timeout', 3))
             ->acceptJson();
     }
 

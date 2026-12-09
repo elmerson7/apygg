@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\MailServiceInterface;
+use App\Helpers\Cfg;
 use App\Services\LogService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -52,7 +53,7 @@ abstract class Job implements ShouldQueue
      */
     public function __construct()
     {
-        $this->timeout = (int) config('queue.job_timeout', 60);
+        $this->timeout = Cfg::int('queue.job_timeout', 60);
         $this->traceId = (string) Str::uuid();
     }
 
@@ -150,6 +151,7 @@ abstract class Job implements ShouldQueue
 
         try {
             // Intentar obtener email de administrador desde configuración
+            /** @var array<'email'|'name'|int, array{email: string, name?: string}|string>|string|null $adminEmail */
             $adminEmail = config('mail.admin_email', config('mail.from.address'));
 
             if ($adminEmail) {

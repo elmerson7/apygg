@@ -57,7 +57,11 @@ class SecurityService implements SecurityServiceInterface
      */
     public function encrypt($value): string
     {
-        return Crypt::encryptString($value);
+        if (! is_scalar($value)) {
+            throw new \InvalidArgumentException('Solo se pueden encriptar valores escalares');
+        }
+
+        return Crypt::encryptString((string) $value);
     }
 
     /**
@@ -110,7 +114,9 @@ class SecurityService implements SecurityServiceInterface
      */
     public function isIpWhitelisted(string $ip, ?array $whitelist = null): bool
     {
-        $whitelist = $whitelist ?? config('security.ip_whitelist', []);
+        /** @var list<string> $configured */
+        $configured = config('security.ip_whitelist', []);
+        $whitelist = $whitelist ?? $configured;
 
         if (empty($whitelist)) {
             return true; // Si no hay whitelist, todas las IPs están permitidas
@@ -160,8 +166,11 @@ class SecurityService implements SecurityServiceInterface
 
         // Verificar rate limiting por IP
         $rateLimitKey = "security:rate_limit:{$ip}:{$action}";
+        /** @var int $attempts */
         $attempts = cache()->get($rateLimitKey, 0);
+        /** @var int $maxAttempts */
         $maxAttempts = config('security.max_attempts_per_action', 10);
+        /** @var int $timeWindow */
         $timeWindow = config('security.rate_limit_window', 300); // 5 minutos
 
         if ($attempts >= $maxAttempts) {
@@ -185,9 +194,12 @@ class SecurityService implements SecurityServiceInterface
 
         // Verificar múltiples acciones fallidas
         $failedActionsKey = "security:failed_actions:{$ip}";
+        /** @var list<array{action: string, timestamp: string}> $failedActions */
         $failedActions = cache()->get($failedActionsKey, []);
+        /** @var int $maxFailedActions */
+        $maxFailedActions = config('security.max_failed_actions', 5);
 
-        if (count($failedActions) >= config('security.max_failed_actions', 5)) {
+        if (count($failedActions) >= $maxFailedActions) {
             $reasons[] = 'Multiple failed actions detected';
             $isSuspicious = true;
         }
@@ -230,6 +242,7 @@ class SecurityService implements SecurityServiceInterface
      */
     protected function isIpBlacklisted(string $ip): bool
     {
+        /** @var list<string> $blacklist */
         $blacklist = config('security.ip_blacklist', []);
 
         return in_array($ip, $blacklist);
@@ -277,7 +290,10 @@ class SecurityService implements SecurityServiceInterface
      */
     public function generatePasswordResetToken(): string
     {
-        return hash_hmac('sha256', Str::random(40), config('app.key'));
+        /** @var string $appKey */
+        $appKey = config('app.key');
+
+        return hash_hmac('sha256', Str::random(40), $appKey);
     }
 
     /**
@@ -328,6 +344,7 @@ class SecurityService implements SecurityServiceInterface
     public function recordFailedAction(string $ip, string $action): void
     {
         $key = "security:failed_actions:{$ip}";
+        /** @var list<array{action: string, timestamp: string}> $failedActions */
         $failedActions = cache()->get($key, []);
 
         $failedActions[] = [

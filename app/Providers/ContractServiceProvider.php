@@ -79,6 +79,7 @@ use App\Contracts\TwoFactorServiceInterface;
 use App\Contracts\UserServiceInterface;
 use App\Contracts\WebhookServiceInterface;
 use App\Contracts\WebhookSignatureVerifierInterface;
+use App\Helpers\Cfg;
 use App\Services\ApiKeyService;
 use App\Services\AuditService;
 use App\Services\AuthService;
@@ -217,7 +218,7 @@ class ContractServiceProvider extends ServiceProvider
                 }
 
                 return $scanner;
-            }, (bool) config('files.scanning.enabled') ? array_values((array) config('files.scanning.drivers', [])) : []),
+            }, Cfg::bool('files.scanning.enabled') ? array_values(self::scanDrivers()) : []),
             $app->make(TenantContext::class),
         ));
         $this->app->bind(NotificationServiceInterface::class, NotificationService::class);
@@ -317,5 +318,16 @@ class ContractServiceProvider extends ServiceProvider
     public function boot(): void
     {
         //
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function scanDrivers(): array
+    {
+        /** @var array<int, string> $drivers */
+        $drivers = (array) config('files.scanning.drivers', []);
+
+        return $drivers;
     }
 }

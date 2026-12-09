@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\WebhookServiceInterface;
+use App\Helpers\Cfg;
 use App\Models\Tenant;
 use App\Models\Webhook;
 use App\Models\WebhookDelivery;
@@ -53,7 +54,7 @@ class SendWebhookJob extends Job
     public function __construct(int|string $webhookId, int|string $deliveryId)
     {
         parent::__construct();
-        $this->timeout = (int) config('webhooks.job_timeout', 150);
+        $this->timeout = Cfg::int('webhooks.job_timeout', 150);
         $this->webhookId = $webhookId;
         $this->deliveryId = $deliveryId;
         $this->tenantId = app(TenantContext::class)->id();
@@ -149,6 +150,7 @@ class SendWebhookJob extends Job
         }
 
         // Verificar máximo de reintentos
+        /** @var int $maxRetries */
         $maxRetries = $webhook->max_retries ?? config('webhooks.defaults.max_retries', 3);
         if ($delivery->attempts >= $maxRetries) {
             $this->log('warning', 'Máximo de reintentos alcanzado', [
@@ -192,10 +194,15 @@ class SendWebhookJob extends Job
                 'delay' => $delay,
             ]);
 
+            /** @var string|null $queue */
+            $queue = config('webhooks.queue.queue', 'webhooks');
+            /** @var string|null $connection */
+            $connection = config('webhooks.queue.connection', 'redis');
+
             self::dispatch($this->webhookId, $this->deliveryId)
                 ->delay(now()->addSeconds($delay))
-                ->onQueue(config('webhooks.queue.queue', 'webhooks'))
-                ->onConnection(config('webhooks.queue.connection', 'redis'));
+                ->onQueue($queue)
+                ->onConnection($connection);
         }
     }
 
@@ -217,13 +224,16 @@ class SendWebhookJob extends Job
      */
     protected function calculateBackoffDelay(int $attempts): int
     {
+        /** @var float|int $initialDelay */
         $initialDelay = config('webhooks.retry.initial_delay', 60);
+        /** @var float|int $multiplier */
         $multiplier = config('webhooks.retry.backoff_multiplier', 2);
+        /** @var int $maxDelay */
         $maxDelay = config('webhooks.retry.max_delay', 3600);
 
         $delay = $initialDelay * pow($multiplier, $attempts - 1);
 
-        return min($delay, $maxDelay);
+        return (int) min($delay, $maxDelay);
     }
 
     /**

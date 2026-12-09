@@ -63,8 +63,13 @@ class LlmAreaController extends Controller
     {
         $areas = LlmArea::query()->orderBy('sort_order')->get();
 
+        /** @var string|null $llmUrl */
+        $llmUrl = config('llm.url');
+        /** @var string|null $llmApiKey */
+        $llmApiKey = config('llm.api_key');
+
         return $this->sendSuccess([
-            'configured' => (string) config('llm.url') !== '' && (string) config('llm.api_key') !== '',
+            'configured' => (string) $llmUrl !== '' && (string) $llmApiKey !== '',
             'url' => config('llm.url') ?: null,
             'defaults' => config('llm.defaults'),
             'circuit' => config('llm.circuit'),

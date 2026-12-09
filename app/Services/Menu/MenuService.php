@@ -29,7 +29,10 @@ class MenuService implements MenuServiceInterface
      */
     public function getUserMenuKeys(User $user): array
     {
-        return $this->getVisibleItems($user)->pluck('key')->values()->all();
+        /** @var array<int, string> $keys */
+        $keys = $this->getVisibleItems($user)->pluck('key')->values()->all();
+
+        return $keys;
     }
 
     /**
@@ -39,6 +42,7 @@ class MenuService implements MenuServiceInterface
      */
     public function getVisibleItems(User $user): Collection
     {
+        /** @var \Illuminate\Support\Collection<int, int> $roleIds */
         $roleIds = $user->roles()->pluck('roles.id');
 
         return MenuItem::query()

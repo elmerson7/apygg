@@ -58,6 +58,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
             throw InboundWebhookException::malformed();
         }
 
+        /** @var array<string, mixed> $payload */
         if (is_array($config['rules'] ?? null) && $config['rules'] !== []) {
             $validator = Validator::make($payload, $config['rules']);
 
@@ -73,7 +74,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
 
         foreach ((array) ($config['strip_payload'] ?? []) as $path) {
             // Secretos del proveedor que el handler no necesita (p. ej. el `client_secret` de Stripe): no llegan a la BD.
-            data_forget($payload, (string) $path);
+            data_forget($payload, $this->text($path));
         }
 
         $receipt = InboundWebhookReceipt::recordOnce([
@@ -99,7 +100,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
     {
         $redispatched = 0;
         $lease = InboundWebhookReceipt::leaseSeconds();
-        $maxAttempts = (int) config('integrations.inbound_webhooks.sweep_failed.max_attempts', 20);
+        $maxAttempts = $this->configInt('integrations.inbound_webhooks.sweep_failed.max_attempts', 20);
 
         // `processing` caducado (worker caído o colgado) que ya agotó `max_attempts`: pasa a `failed` (revisión
         // manual) en vez de reencolarse sin fin. Condicionado al estado: un worker que acabó entretanto gana.
@@ -139,9 +140,10 @@ class InboundWebhookService implements InboundWebhookServiceInterface
 
         $redispatched += $this->retryFailed();
 
+        /** @var int $pruned */
         $pruned = InboundWebhookReceipt::query()
             ->whereIn('status', [InboundWebhookReceipt::STATUS_PROCESSED, InboundWebhookReceipt::STATUS_FAILED])
-            ->where('created_at', '<', now()->subDays((int) config('integrations.inbound_webhooks.retention_days', 30)))
+            ->where('created_at', '<', now()->subDays($this->configInt('integrations.inbound_webhooks.retention_days', 30)))
             ->delete();
 
         return ['redispatched' => $redispatched, 'pruned' => $pruned];
@@ -155,10 +157,10 @@ class InboundWebhookService implements InboundWebhookServiceInterface
      */
     private function retryFailed(): int
     {
-        $after = max(1, (int) config('integrations.inbound_webhooks.sweep_failed.after_minutes', 60));
-        $cap = max($after, (int) config('integrations.inbound_webhooks.sweep_failed.max_minutes', 1440));
-        $maxAttempts = (int) config('integrations.inbound_webhooks.sweep_failed.max_attempts', 20);
-        $tries = max(1, (int) config('integrations.inbound_webhooks.tries', 5));
+        $after = max(1, $this->configInt('integrations.inbound_webhooks.sweep_failed.after_minutes', 60));
+        $cap = max($after, $this->configInt('integrations.inbound_webhooks.sweep_failed.max_minutes', 1440));
+        $maxAttempts = $this->configInt('integrations.inbound_webhooks.sweep_failed.max_attempts', 20);
+        $tries = max(1, $this->configInt('integrations.inbound_webhooks.tries', 5));
         $count = 0;
 
         InboundWebhookReceipt::query()
@@ -193,7 +195,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
     private function dispatch(InboundWebhookReceipt $receipt): void
     {
         try {
-            ProcessInboundWebhookJob::dispatch($receipt->id)->onQueue((string) config('integrations.inbound_webhooks.queue', 'default'));
+            ProcessInboundWebhookJob::dispatch($receipt->id)->onQueue($this->configQueue());
         } catch (Throwable $e) {
             Log::error('Webhook entrante: no se pudo encolar el recibo', [
                 'provider' => $receipt->provider,
@@ -208,7 +210,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
      */
     private function secretFor(array $config): ?string
     {
-        $secret = isset($config['secret_config']) ? config((string) $config['secret_config']) : ($config['secret'] ?? null);
+        $secret = isset($config['secret_config']) ? config($this->text($config['secret_config'])) : ($config['secret'] ?? null);
 
         return is_string($secret) && $secret !== '' ? $secret : null;
     }
@@ -218,7 +220,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
      */
     private function guardSize(string $provider, Request $request, array $config): void
     {
-        $max = (int) ($config['max_bytes'] ?? config('integrations.inbound_webhooks.max_bytes', 1048576));
+        $max = $this->intValue($config['max_bytes'] ?? config('integrations.inbound_webhooks.max_bytes', 1048576));
         $declared = (int) $request->header('Content-Length', '0');
 
         if ($declared > $max || strlen($request->getContent()) > $max) {
@@ -233,7 +235,9 @@ class InboundWebhookService implements InboundWebhookServiceInterface
      */
     private function guardSignature(string $provider, Request $request, array $config, string $secret): void
     {
-        $verifier = $this->verifierFor((array) ($config['signature'] ?? ['driver' => 'svix']));
+        /** @var array<string, mixed> $signatureConfig */
+        $signatureConfig = (array) ($config['signature'] ?? ['driver' => 'svix']);
+        $verifier = $this->verifierFor($signatureConfig);
 
         $reason = $verifier instanceof InspectsWebhookSignatureInterface
             ? $verifier->inspect($request, $secret)
@@ -257,7 +261,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
      */
     private function verifierFor(array $signature): WebhookSignatureVerifierInterface
     {
-        $driver = (string) ($signature['driver'] ?? 'svix');
+        $driver = $this->text($signature['driver'] ?? 'svix');
 
         if ($driver === 'hmac') {
             return new HmacSignatureVerifier($signature);
@@ -280,11 +284,12 @@ class InboundWebhookService implements InboundWebhookServiceInterface
      */
     private function deliveryId(Request $request, array $payload, array $config): string
     {
+        /** @var array<string, mixed> $source */
         $source = (array) ($config['delivery_id'] ?? []);
 
         $id = match (true) {
-            isset($source['header']) => $request->header((string) $source['header']),
-            isset($source['payload']) => data_get($payload, (string) $source['payload']),
+            isset($source['header']) => $request->header($this->text($source['header'])),
+            isset($source['payload']) => data_get($payload, $this->text($source['payload'])),
             default => 'sha256:'.hash('sha256', $request->getContent()),
         };
 
@@ -305,7 +310,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
             return null;
         }
 
-        $resolver = app((string) $config['tenant_resolver']);
+        $resolver = app($this->text($config['tenant_resolver']));
         $id = $resolver instanceof InboundWebhookTenantResolverInterface ? $resolver->resolve($request, $payload) : null;
 
         if ($id === null) {
@@ -332,7 +337,7 @@ class InboundWebhookService implements InboundWebhookServiceInterface
         $stored = [];
 
         foreach ((array) ($config['store_headers'] ?? []) as $name) {
-            $name = (string) $name;
+            $name = $this->text($name);
             $value = $request->header($name);
 
             if (is_string($value) && ! preg_match(self::SENSITIVE_HEADER, $name)) {
@@ -341,5 +346,26 @@ class InboundWebhookService implements InboundWebhookServiceInterface
         }
 
         return $stored === [] ? null : $stored;
+    }
+
+    /** Valor de configuración que debe ser texto (null/array no son nombres válidos: quedan en cadena vacía). */
+    private function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    private function intValue(mixed $value): int
+    {
+        return is_scalar($value) ? (int) $value : 0;
+    }
+
+    private function configInt(string $key, int $default): int
+    {
+        return $this->intValue(config($key, $default));
+    }
+
+    private function configQueue(): string
+    {
+        return $this->text(config('integrations.inbound_webhooks.queue', 'default'));
     }
 }

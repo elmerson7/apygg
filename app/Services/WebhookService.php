@@ -44,8 +44,8 @@ class WebhookService implements WebhookServiceInterface
 
         // Despachar job para enviar webhook
         SendWebhookJob::dispatch($webhook->id, $delivery->id)
-            ->onQueue(config('webhooks.queue.queue', 'webhooks'))
-            ->onConnection(config('webhooks.queue.connection', 'redis'))
+            ->onQueue($this->configQueueName('webhooks.queue.queue', 'webhooks'))
+            ->onConnection($this->configQueueName('webhooks.queue.connection', 'redis'))
             ->afterCommit();
 
         return $delivery;
@@ -83,8 +83,8 @@ class WebhookService implements WebhookServiceInterface
             $timestamp = now()->getTimestamp();
 
             $request = Http::timeout(min(
-                (int) ($webhook->timeout ?? config('webhooks.defaults.timeout', 30)),
-                (int) config('webhooks.max_timeout', 120)
+                $webhook->timeout ?? $this->configInt('webhooks.defaults.timeout', 30),
+                $this->configInt('webhooks.max_timeout', 120)
             ))
                 ->withoutRedirecting()
                 ->withHeaders($this->prepareHeaders($body, $timestamp, $webhook))
@@ -99,7 +99,7 @@ class WebhookService implements WebhookServiceInterface
             }
 
             $response = $request->send('POST', $webhook->url);
-            $excerpt = Str::limit($response->body(), (int) config('webhooks.max_response_body', 1000), '…');
+            $excerpt = Str::limit($response->body(), $this->configInt('webhooks.max_response_body', 1000), '…');
 
             if ($response->successful()) {
                 DB::transaction(function () use ($delivery, $webhook, $response, $excerpt) {
@@ -180,7 +180,7 @@ class WebhookService implements WebhookServiceInterface
      */
     public function sign(int $timestamp, string $body, string $secret): string
     {
-        $algorithm = config('webhooks.security.algorithm', 'sha256');
+        $algorithm = $this->configString('webhooks.security.algorithm', 'sha256');
 
         return $algorithm.'='.hash_hmac($algorithm, "{$timestamp}.{$body}", $secret);
     }
@@ -195,7 +195,7 @@ class WebhookService implements WebhookServiceInterface
      */
     public function verify(string $body, string $signatureHeader, int $timestamp, string $secret, ?string $oldSecret = null, ?int $tolerance = null): bool
     {
-        $tolerance = $tolerance ?? (int) config('webhooks.security.timestamp_tolerance', 300);
+        $tolerance = $tolerance ?? $this->configInt('webhooks.security.timestamp_tolerance', 300);
 
         if ($secret === '' || $signatureHeader === '' || abs(now()->getTimestamp() - $timestamp) > $tolerance) {
             return false;
@@ -226,19 +226,19 @@ class WebhookService implements WebhookServiceInterface
     protected function prepareHeaders(string $body, int $timestamp, Webhook $webhook): array
     {
         $headers = [
-            'User-Agent' => (string) config('webhooks.user_agent'),
+            'User-Agent' => $this->configString('webhooks.user_agent', ''),
             'X-Webhook-Id' => $webhook->id,
-            config('webhooks.security.timestamp_header', 'X-Webhook-Timestamp') => $timestamp,
+            $this->configString('webhooks.security.timestamp_header', 'X-Webhook-Timestamp') => $timestamp,
         ];
 
         if (! empty($webhook->secret)) {
             $signatures = [$this->sign($timestamp, $body, $webhook->secret)];
 
-            if ($webhook->isOldSecretValid((int) config('webhooks.security.rotation_grace_days', 7))) {
+            if ($webhook->isOldSecretValid($this->configInt('webhooks.security.rotation_grace_days', 7))) {
                 $signatures[] = $this->sign($timestamp, $body, (string) $webhook->old_secret);
             }
 
-            $headers[config('webhooks.security.signature_header', 'X-Webhook-Signature')] = implode(' ', $signatures);
+            $headers[$this->configString('webhooks.security.signature_header', 'X-Webhook-Signature')] = implode(' ', $signatures);
         }
 
         return $headers;
@@ -274,8 +274,8 @@ class WebhookService implements WebhookServiceInterface
 
         // Despachar job para reintentar
         SendWebhookJob::dispatch($webhook->id, $delivery->id)
-            ->onQueue(config('webhooks.queue.queue', 'webhooks'))
-            ->onConnection(config('webhooks.queue.connection', 'redis'))
+            ->onQueue($this->configQueueName('webhooks.queue.queue', 'webhooks'))
+            ->onConnection($this->configQueueName('webhooks.queue.connection', 'redis'))
             ->delay($this->calculateRetryDelay($delivery->attempts));
 
         return true;
@@ -288,12 +288,39 @@ class WebhookService implements WebhookServiceInterface
      */
     protected function calculateRetryDelay(int $attempts): int
     {
+        /** @var int|float $initialDelay */
         $initialDelay = config('webhooks.retry.initial_delay', 60);
+        /** @var int|float $multiplier */
         $multiplier = config('webhooks.retry.backoff_multiplier', 2);
+        /** @var int|float $maxDelay */
         $maxDelay = config('webhooks.retry.max_delay', 3600);
 
         $delay = $initialDelay * pow($multiplier, $attempts - 1);
 
-        return min($delay, $maxDelay);
+        return (int) min($delay, $maxDelay);
+    }
+
+    private function configInt(string $key, int $default): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
+    }
+
+    private function configQueueName(string $key, string $default): ?string
+    {
+        /** @var string|null $value */
+        $value = config($key, $default);
+
+        return $value;
+    }
+
+    private function configString(string $key, string $default): string
+    {
+        /** @var string|null $value */
+        $value = config($key, $default);
+
+        return (string) $value;
     }
 }

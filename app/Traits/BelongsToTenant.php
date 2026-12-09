@@ -44,6 +44,7 @@ trait BelongsToTenant
                 return;
             }
 
+            /** @var int|string|null $current */
             $current = $model->getAttribute('tenant_id');
 
             if ($context->isWithoutTenant()) {
@@ -101,7 +102,10 @@ trait BelongsToTenant
      */
     public function belongsToTenant(int|string $tenantId): bool
     {
-        return (int) $this->getAttribute('tenant_id') === (int) $tenantId;
+        /** @var int|string|null $current */
+        $current = $this->getAttribute('tenant_id');
+
+        return (int) $current === (int) $tenantId;
     }
 
     private static function assertTenantUnchanged(Model $model): void
@@ -122,7 +126,10 @@ trait BelongsToTenant
 
         $expected = $context->requireId($model::class, 'access');
 
-        if ((int) ($model->getOriginal('tenant_id') ?? $model->getAttribute('tenant_id')) !== $expected) {
+        /** @var int|string|null $actual */
+        $actual = $model->getOriginal('tenant_id') ?? $model->getAttribute('tenant_id');
+
+        if ((int) $actual !== $expected) {
             throw CrossTenantViolation::foreignRecord($model::class);
         }
     }

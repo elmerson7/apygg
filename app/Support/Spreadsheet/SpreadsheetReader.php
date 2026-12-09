@@ -32,6 +32,7 @@ final class SpreadsheetReader
         try {
             foreach ($reader->getSheetIterator() as $sheet) {
                 foreach ($sheet->getRowIterator() as $index => $row) {
+                    /** @var int|string $index */
                     yield (int) $index => array_map(self::normalize(...), $row->toArray());
                 }
 
@@ -56,6 +57,7 @@ final class SpreadsheetReader
             return $value ? '1' : '0';
         }
 
+        /** @var int|float|string $value */
         $text = trim((string) $value);
 
         return $text === '' ? null : $text;

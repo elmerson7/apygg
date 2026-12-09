@@ -4123,6 +4123,13 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "tenant",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -8590,6 +8597,16 @@
                 "tags": [
                     "Logs"
                 ],
+                "parameters": [
+                    {
+                        "name": "days",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 90
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Correcto",
@@ -8970,6 +8987,16 @@
                 "tags": [
                     "Logs"
                 ],
+                "parameters": [
+                    {
+                        "name": "days",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 30
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Correcto",
@@ -9341,6 +9368,16 @@
                 "summary": "DELETE /admin/logs/security\nLimpia security logs anteriores a X días (default: 180)",
                 "tags": [
                     "Logs"
+                ],
+                "parameters": [
+                    {
+                        "name": "days",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "default": 180
+                        }
+                    }
                 ],
                 "responses": {
                     "200": {
@@ -18497,7 +18534,6 @@
                     {
                         "name": "include",
                         "in": "query",
-                        "description": "Cargar relaciones si se solicitan",
                         "schema": {
                             "type": "string",
                             "default": ""
@@ -19379,6 +19415,21 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "grace_period_days": {
+                                        "type": "integer",
+                                        "default": 7
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Correcto",
@@ -22161,13 +22212,7 @@
                         "type": "integer"
                     },
                     "limits": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": [
-                                "integer",
-                                "null"
-                            ]
-                        }
+                        "type": "object"
                     },
                     "prices": {
                         "type": "array",
@@ -25947,17 +25992,11 @@
                         "type": "integer"
                     },
                     "created_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
+                        "type": "string",
                         "format": "date-time"
                     },
                     "updated_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
+                        "type": "string",
                         "format": "date-time"
                     },
                     "deleted_at": {

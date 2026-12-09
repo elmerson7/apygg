@@ -100,6 +100,7 @@ class UserPolicy
         }
 
         foreach ($target->getAllPermissions()->pluck('name') as $permission) {
+            /** @var string $permission */
             if (! $actor->checkPermissionTo($permission)) {
                 return false;
             }

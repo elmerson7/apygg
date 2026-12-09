@@ -50,7 +50,10 @@ class MenuController extends Controller
     {
         $item = MenuItem::create($request->validated());
 
-        if ($roleIds = $request->input('role_ids')) {
+        /** @var list<int>|null $roleIds */
+        $roleIds = $request->input('role_ids');
+
+        if ($roleIds) {
             $item->roles()->sync($roleIds);
         }
 
@@ -66,7 +69,9 @@ class MenuController extends Controller
         $menuItem->update($request->safe()->except('role_ids'));
 
         if ($request->has('role_ids')) {
-            $menuItem->roles()->sync($request->input('role_ids', []));
+            /** @var list<int> $roleIds */
+            $roleIds = $request->input('role_ids', []);
+            $menuItem->roles()->sync($roleIds);
         }
 
         return $this->sendSuccess(
@@ -93,7 +98,10 @@ class MenuController extends Controller
      */
     public function updateVisibility(UpdateMenuVisibilityRequest $request): JsonResponse
     {
-        $this->menu->syncRoleAssignments($request->validated('items'));
+        /** @var array<int, array{key: string, role_ids?: array<int, int>}> $items */
+        $items = $request->validated('items');
+
+        $this->menu->syncRoleAssignments($items);
 
         return $this->sendSuccess(null, 'Visibilidad del menú actualizada exitosamente');
     }

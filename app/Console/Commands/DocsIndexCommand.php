@@ -26,6 +26,7 @@ class DocsIndexCommand extends Command
 
     public function handle(DocsIndexerInterface $indexer): int
     {
+        /** @var array<string, string|list<string>> $sources */
         $sources = (array) config('docs-assistant.sources', []);
 
         if ($sources === []) {

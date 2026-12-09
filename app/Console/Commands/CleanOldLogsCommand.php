@@ -22,6 +22,7 @@ class CleanOldLogsCommand extends Command
         $this->info("Limpiando logs anteriores a {$cutoffDate->format('Y-m-d')} ({$days} días)...");
 
         try {
+            /** @var array{api_logs: int, security_logs: int, activity_logs: int} $stats */
             $stats = [
                 'api_logs' => 0,
                 'security_logs' => 0,
@@ -29,15 +30,21 @@ class CleanOldLogsCommand extends Command
             ];
 
             // Limpiar logs de API (TTL: 90 días por defecto)
-            $stats['api_logs'] = ApiLog::where('created_at', '<', $cutoffDate)->delete();
+            /** @var int $apiDeleted */
+            $apiDeleted = ApiLog::where('created_at', '<', $cutoffDate)->delete();
+            $stats['api_logs'] = $apiDeleted;
 
             // Limpiar logs de seguridad (TTL: 365 días por defecto, pero respetamos el parámetro)
             $securityCutoffDate = now()->subDays(max($days, 365));
-            $stats['security_logs'] = SecurityLog::where('created_at', '<', $securityCutoffDate)->delete();
+            /** @var int $securityDeleted */
+            $securityDeleted = SecurityLog::where('created_at', '<', $securityCutoffDate)->delete();
+            $stats['security_logs'] = $securityDeleted;
 
             // Limpiar logs de actividad (TTL: 730 días por defecto, pero respetamos el parámetro)
             $activityCutoffDate = now()->subDays(max($days, 730));
-            $stats['activity_logs'] = ActivityLog::where('created_at', '<', $activityCutoffDate)->delete();
+            /** @var int $activityDeleted */
+            $activityDeleted = ActivityLog::where('created_at', '<', $activityCutoffDate)->delete();
+            $stats['activity_logs'] = $activityDeleted;
 
             $total = array_sum($stats);
 

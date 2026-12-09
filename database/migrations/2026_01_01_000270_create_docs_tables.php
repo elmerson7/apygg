@@ -18,6 +18,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        /** @var string $config */
         $config = config('docs-assistant.text_search_config', 'spanish');
 
         Schema::create('doc_chunks', function (Blueprint $table) {

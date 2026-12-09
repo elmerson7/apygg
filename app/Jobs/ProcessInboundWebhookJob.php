@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\InboundWebhookHandlerInterface;
+use App\Helpers\Cfg;
 use App\Integrations\Exceptions\PermanentIntegrationError;
 use App\Models\InboundWebhookReceipt;
 use App\Models\Tenant;
@@ -29,8 +30,10 @@ class ProcessInboundWebhookJob extends Job
     {
         parent::__construct();
 
-        $this->tries = max(1, (int) config('integrations.inbound_webhooks.tries', 5));
-        $this->backoff = array_map('intval', (array) config('integrations.inbound_webhooks.backoff', [30, 120, 600, 1800]));
+        $this->tries = max(1, Cfg::int('integrations.inbound_webhooks.tries', 5));
+        /** @var array<int, int|string> $backoff */
+        $backoff = (array) config('integrations.inbound_webhooks.backoff', [30, 120, 600, 1800]);
+        $this->backoff = array_map(intval(...), $backoff);
     }
 
     public function process(TenantContext $context): void

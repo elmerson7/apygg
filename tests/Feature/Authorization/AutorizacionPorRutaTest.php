@@ -70,7 +70,7 @@ function rutasDeLaApi(): array
             'uri' => $route->uri(),
             'middleware' => $middleware,
             'wheres' => $route->wheres,
-            // Con route-model binding implícito el 404 del modelo puede ir ANTES del middleware de permisos.
+            // Con route-model binding implícito (informativo: el permiso corre antes que el binding).
             'bound' => $route->signatureParameters(['subClass' => UrlRoutable::class]) !== [],
         ];
     }
@@ -166,11 +166,10 @@ test('toda ruta con permission o role responde 403 a un usuario autenticado sin 
         $this->asHeaders($headers);
         $response = $this->json($ruta['method'], uriFicticia($ruta));
 
-        // 404 solo cuando el binding implícito del modelo (id ficticio) se resuelve antes que el permiso.
-        $estadoValido = $response->status() === 403 || ($ruta['bound'] && $response->status() === 404);
-
+        // Siempre 403, también con modelo en la ruta (id ficticio): el permiso corre antes que el binding implícito
+        // (bootstrap/app.php, prioridad de middleware); un 404 filtraría qué ids existen.
         // `forbidden` = lo dijo el permiso; otro código (p. ej. `tenant_forbidden`) sería un 403 por otra causa.
-        if (! $estadoValido || ! in_array($response->json('code'), ['forbidden', 'not_found'], true)) {
+        if ($response->status() !== 403 || $response->json('code') !== 'forbidden') {
             $fallos[] = "{$ruta['method']} {$ruta['uri']} => {$response->status()}";
         }
     }

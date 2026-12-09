@@ -18,9 +18,9 @@ uses(RefreshDatabase::class, InteractsWithTenancy::class);
  * Ejecuta el callback registrado en routes/channels.php para ese patrón (el mismo que Echo/Reverb
  * invoca tras normalizar `presence-`). Devuelve el payload o false si se deniega.
  *
- * @return array<string, mixed>|false
+ * @return array<string, mixed>|bool
  */
-function autorizarCanal(User $user, string $patron, mixed ...$parametros): array|false
+function autorizarCanal(User $user, string $patron, mixed ...$parametros): array|bool
 {
     $driver = Broadcast::driver();
     require base_path('routes/channels.php');
@@ -82,7 +82,7 @@ test('no hay canales públicos registrados: los antiguos notifications y test-me
 
     expect($canales)->not->toContain('notifications')
         ->and($canales)->not->toContain('test-messages')
-        ->and($canales)->toContain('private-user.{userId}', 'tenant.{tenantId}');
+        ->and($canales)->toContain('user.{userId}', 'private-user.{userId}', 'tenant.{tenantId}');
 });
 
 test('la autenticación de canales no devuelve el mensaje de la excepción interna', function () {
@@ -138,4 +138,36 @@ test('POST /broadcasting/auth con broadcasting apagado responde 404 sin reportar
         ->assertNotFound();
 
     expect($reportados)->toBe([]);
+});
+
+test('el canal user.{userId} deja entrar solo al propio usuario y el alias obsoleto private-user sigue igual', function () {
+    $user = User::factory()->create();
+    $otro = User::factory()->create();
+
+    expect(autorizarCanal($user, 'user.{userId}', $user->id))->toBeTrue()
+        ->and(autorizarCanal($user, 'user.{userId}', $otro->id))->toBeFalse()
+        ->and(autorizarCanal($user, 'private-user.{userId}', $user->id))->toBeTrue()
+        ->and(autorizarCanal($user, 'private-user.{userId}', $otro->id))->toBeFalse();
+});
+
+test('POST /broadcasting/auth acepta private-user.N (echo.private("user.N")) solo para el propio canal', function () {
+    config([
+        'broadcasting.default' => 'reverb',
+        'broadcasting.connections.reverb.key' => 'k',
+        'broadcasting.connections.reverb.secret' => 's',
+        'broadcasting.connections.reverb.app_id' => '1',
+    ]);
+    app(BroadcastManager::class)->purge('reverb');
+    require base_path('routes/channels.php');
+    $user = User::factory()->create();
+    $otro = User::factory()->create();
+    $headers = ['Authorization' => 'Bearer '.JWTAuth::fromUser($user)];
+
+    $this->withHeaders($headers)
+        ->postJson('/broadcasting/auth', ['channel_name' => 'private-user.'.$user->id, 'socket_id' => '123.456'])
+        ->assertOk()->assertJsonStructure(['auth']);
+
+    $this->withHeaders($headers)
+        ->postJson('/broadcasting/auth', ['channel_name' => 'private-user.'.$otro->id, 'socket_id' => '123.456'])
+        ->assertForbidden();
 });

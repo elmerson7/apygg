@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Helpers\Cfg;
 use Illuminate\Validation\Rule;
 
 /**
@@ -16,9 +17,9 @@ trait ValidatesIdentityDocument
      */
     protected function identityDocumentRules(int|string|null $ignoreUserId = null): array
     {
-        $rules = ['sometimes', 'nullable', 'string', 'max:'.(int) config('users.identity_document.max', 50)];
+        $rules = ['sometimes', 'nullable', 'string', 'max:'.Cfg::int('users.identity_document.max', 50)];
 
-        $regex = (string) config('users.identity_document.regex', '');
+        $regex = Cfg::string('users.identity_document.regex', '');
 
         if ($regex !== '') {
             $rules[] = 'regex:'.$regex;

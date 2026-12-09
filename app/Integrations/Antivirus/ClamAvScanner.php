@@ -3,6 +3,7 @@
 namespace App\Integrations\Antivirus;
 
 use App\Contracts\MalwareScannerInterface;
+use App\Helpers\Cfg;
 use App\Support\Files\ScanVerdict;
 
 /**
@@ -33,7 +34,7 @@ class ClamAvScanner implements MalwareScannerInterface
         }
 
         try {
-            stream_set_timeout($socket, (int) config('files.scanning.clamav.timeout', 60));
+            stream_set_timeout($socket, Cfg::int('files.scanning.clamav.timeout', 60));
 
             // Si clamd corta la conexión (p. ej. al superar StreamMaxLength), su respuesta dice por qué.
             if (! $this->write($socket, "zINSTREAM\0")) {
@@ -75,9 +76,9 @@ class ClamAvScanner implements MalwareScannerInterface
             return ($this->connect)();
         }
 
-        $host = (string) config('files.scanning.clamav.host', 'clamav');
-        $port = (int) config('files.scanning.clamav.port', 3310);
-        $timeout = (float) config('files.scanning.clamav.connect_timeout', 5);
+        $host = Cfg::string('files.scanning.clamav.host', 'clamav');
+        $port = Cfg::int('files.scanning.clamav.port', 3310);
+        $timeout = Cfg::float('files.scanning.clamav.connect_timeout', 5);
 
         return @stream_socket_client("tcp://{$host}:{$port}", $errno, $errstr, $timeout);
     }

@@ -63,7 +63,10 @@ class EnsureMinimumAppVersion
 
     private function excepted(Request $request): bool
     {
-        foreach ((array) config('app-versions.except', []) as $pattern) {
+        /** @var array<int, string>|string $except */
+        $except = config('app-versions.except', []);
+
+        foreach ((array) $except as $pattern) {
             if (ApiPath::is($request, $pattern)) {
                 return true;
             }

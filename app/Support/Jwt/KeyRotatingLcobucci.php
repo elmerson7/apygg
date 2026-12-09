@@ -20,7 +20,14 @@ class KeyRotatingLcobucci extends Lcobucci
 {
     public function __construct()
     {
-        parent::__construct(config('jwt.secret'), config('jwt.algo'), (array) config('jwt.keys'));
+        /** @var string $secret */
+        $secret = config('jwt.secret');
+        /** @var string $algo */
+        $algo = config('jwt.algo');
+        /** @var array<string, mixed> $keys */
+        $keys = (array) config('jwt.keys');
+
+        parent::__construct($secret, $algo, $keys);
 
         // El proveedor del paquete documenta `Key|string` pero siempre devuelve un `Key` (InMemory).
         $verificationKey = $this->getVerificationKey();
@@ -55,7 +62,9 @@ class KeyRotatingLcobucci extends Lcobucci
                 $this->builder = $this->addClaim($key, $value);
             }
 
-            $kid = (string) config('jwt.kid', '');
+            /** @var scalar|null $configKid */
+            $configKid = config('jwt.kid', '');
+            $kid = (string) $configKid;
 
             if ($kid !== '') {
                 $this->builder = $this->builder->withHeader('kid', $kid);

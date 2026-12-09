@@ -2,6 +2,7 @@
 
 namespace App\Models\Mail;
 
+use App\Helpers\Cfg;
 use App\Models\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -129,7 +130,7 @@ class MailAccount extends Model
     {
         $provider = $this->mailProvider;
 
-        return $provider ? $provider->driver : (string) config('mail.fallback');
+        return $provider ? $provider->driver : Cfg::string('mail.fallback');
     }
 
     public function isResend(): bool
@@ -153,7 +154,7 @@ class MailAccount extends Model
 
         return match ($driver) {
             'resend' => [
-                'key' => (string) config('services.resend.key'),
+                'key' => Cfg::string('services.resend.key'),
             ],
             'smtp' => [
                 'host' => $config['host'] ?? config('mail.mailers.smtp.host'),

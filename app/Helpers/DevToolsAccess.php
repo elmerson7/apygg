@@ -25,6 +25,9 @@ class DevToolsAccess
             return true;
         }
 
-        return in_array($user->email ?? null, (array) config('app.devtools_allowed_emails', []), true);
+        /** @var array<int, string>|string $allowed */
+        $allowed = config('app.devtools_allowed_emails', []);
+
+        return in_array(is_object($user) ? ($user->email ?? null) : null, (array) $allowed, true);
     }
 }

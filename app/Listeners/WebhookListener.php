@@ -89,6 +89,7 @@ class WebhookListener implements ShouldQueue
      */
     protected function ownerIdFor($event): int|string|null
     {
+        /** @var object{user?: object{id?: int|string}} $event */
         return $event->user->id ?? null;
     }
 

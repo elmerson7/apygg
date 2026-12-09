@@ -62,10 +62,13 @@ class MailLogController extends Controller
             ->limit(20)
             ->pluck('total', 'template_key');
 
+        /** @var int|float|string $statusTotal */
+        $statusTotal = $byStatus->sum();
+
         return $this->sendSuccess([
             'from' => $from->format('Y-m-d'),
             'to' => $to->format('Y-m-d'),
-            'total' => (int) $byStatus->sum(),
+            'total' => (int) $statusTotal,
             'by_status' => $byStatus,
             'by_template' => $byTemplate,
         ], 'Estadísticas de correo obtenidas exitosamente');

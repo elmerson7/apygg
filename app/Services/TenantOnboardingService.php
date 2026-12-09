@@ -31,7 +31,8 @@ class TenantOnboardingService implements TenantOnboardingServiceInterface
             throw TenantOnboardingException::signupDisabled();
         }
 
-        $max = (int) ($config['max_tenants_per_user'] ?? 0);
+        $maxRaw = $config['max_tenants_per_user'] ?? 0;
+        $max = is_scalar($maxRaw) ? (int) $maxRaw : 0;
 
         $trialDays = $config['trial_days'] ?? null;
 
@@ -62,7 +63,7 @@ class TenantOnboardingService implements TenantOnboardingServiceInterface
 
                 TenantRoles::sync($owner, $tenant, $role);
 
-                $this->audit->recordAction('tenant.member-added', $tenant, null, ['user_id' => $owner->getKey(), 'role' => $role], (int) $tenant->getKey());
+                $this->audit->recordAction('tenant.member-added', $tenant, null, ['user_id' => $owner->id, 'role' => $role], $tenant->id);
 
                 return $tenant;
             });

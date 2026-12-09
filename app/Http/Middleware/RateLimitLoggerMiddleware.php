@@ -103,30 +103,32 @@ class RateLimitLoggerMiddleware
 
         // Contador por IP
         $ipKey = "rate_limit:blocks:ip:{$ipAddress}";
+        /** @var list<array{timestamp: int, path: string, user_id: int|string|null}> $ipBlocks */
         $ipBlocks = Cache::get($ipKey, []);
         $ipBlocks[] = [
-            'timestamp' => now()->timestamp,
+            'timestamp' => now()->getTimestamp(),
             'path' => $path,
             'user_id' => $userId,
         ];
         // Filtrar bloqueos dentro de la ventana de tiempo
         $ipBlocks = array_filter($ipBlocks, function ($block) use ($timeWindow) {
-            return (now()->timestamp - $block['timestamp']) <= $timeWindow;
+            return (now()->getTimestamp() - $block['timestamp']) <= $timeWindow;
         });
         Cache::put($ipKey, array_values($ipBlocks), $timeWindow);
 
         // Contador por usuario (si está autenticado)
         if ($userId) {
             $userKey = "rate_limit:blocks:user:{$userId}";
+            /** @var list<array{timestamp: int, path: string, ip: string}> $userBlocks */
             $userBlocks = Cache::get($userKey, []);
             $userBlocks[] = [
-                'timestamp' => now()->timestamp,
+                'timestamp' => now()->getTimestamp(),
                 'path' => $path,
                 'ip' => $ipAddress,
             ];
             // Filtrar bloqueos dentro de la ventana de tiempo
             $userBlocks = array_filter($userBlocks, function ($block) use ($timeWindow) {
-                return (now()->timestamp - $block['timestamp']) <= $timeWindow;
+                return (now()->getTimestamp() - $block['timestamp']) <= $timeWindow;
             });
             Cache::put($userKey, array_values($userBlocks), $timeWindow);
         }
@@ -166,6 +168,7 @@ class RateLimitLoggerMiddleware
     protected function detectMultipleBlocksByIp(string $ipAddress, Request $request, int $timeWindow): void
     {
         $cacheKey = "rate_limit:blocks:ip:{$ipAddress}";
+        /** @var list<array{timestamp: int, path: string, user_id: int|string|null}> $blocks */
         $blocks = Cache::get($cacheKey, []);
 
         // Si supera el límite, es abuso
@@ -205,6 +208,7 @@ class RateLimitLoggerMiddleware
         int $timeWindow
     ): void {
         $cacheKey = "rate_limit:blocks:user:{$userId}";
+        /** @var list<array{timestamp: int, path: string, ip: string}> $blocks */
         $blocks = Cache::get($cacheKey, []);
 
         // Si supera el límite, es abuso
@@ -241,17 +245,18 @@ class RateLimitLoggerMiddleware
     protected function detectRepeatedAttemptsAfterBlock(string $ipAddress, int|string|null $userId, Request $request): void
     {
         $cacheKey = "rate_limit:repeated_attempts:{$ipAddress}";
+        /** @var list<array{timestamp: int, path: string, user_id: int|string|null}> $attempts */
         $attempts = Cache::get($cacheKey, []);
 
         $attempts[] = [
-            'timestamp' => now()->timestamp,
+            'timestamp' => now()->getTimestamp(),
             'path' => $request->path(),
             'user_id' => $userId,
         ];
 
         // Filtrar intentos en los últimos 5 minutos
         $recentAttempts = array_filter($attempts, function ($attempt) {
-            return (now()->timestamp - $attempt['timestamp']) <= 300; // 5 minutos
+            return (now()->getTimestamp() - $attempt['timestamp']) <= 300; // 5 minutos
         });
 
         Cache::put($cacheKey, array_values($recentAttempts), 300);
@@ -279,17 +284,18 @@ class RateLimitLoggerMiddleware
     {
         $path = ApiPath::path($request);
         $cacheKey = "rate_limit:ddos_pattern:{$path}";
+        /** @var list<array{timestamp: int, ip: string|null, user_id: int|string|null}> $blocks */
         $blocks = Cache::get($cacheKey, []);
 
         $blocks[] = [
-            'timestamp' => now()->timestamp,
+            'timestamp' => now()->getTimestamp(),
             'ip' => $request->ip(),
             'user_id' => Actor::id(),
         ];
 
         // Filtrar bloqueos en la ventana de tiempo
         $recentBlocks = array_filter($blocks, function ($block) use ($timeWindow) {
-            return (now()->timestamp - $block['timestamp']) <= $timeWindow;
+            return (now()->getTimestamp() - $block['timestamp']) <= $timeWindow;
         });
 
         Cache::put($cacheKey, array_values($recentBlocks), $timeWindow);
@@ -323,16 +329,17 @@ class RateLimitLoggerMiddleware
     protected function detectScrapingPattern(string $ipAddress, Request $request, int $timeWindow): void
     {
         $cacheKey = "rate_limit:scraping_pattern:{$ipAddress}";
+        /** @var list<array{timestamp: int, path: string}> $blocks */
         $blocks = Cache::get($cacheKey, []);
 
         $blocks[] = [
-            'timestamp' => now()->timestamp,
+            'timestamp' => now()->getTimestamp(),
             'path' => $request->path(),
         ];
 
         // Filtrar bloqueos en la ventana de tiempo
         $recentBlocks = array_filter($blocks, function ($block) use ($timeWindow) {
-            return (now()->timestamp - $block['timestamp']) <= $timeWindow;
+            return (now()->getTimestamp() - $block['timestamp']) <= $timeWindow;
         });
 
         Cache::put($cacheKey, array_values($recentBlocks), $timeWindow);

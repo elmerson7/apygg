@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Contracts\Mail\HasMailTemplate;
+use App\Helpers\Cfg;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -28,7 +29,9 @@ class TenantInvitationNotification extends Notification implements HasMailTempla
         private readonly string $token,
         private readonly \DateTimeInterface $expiresAt,
     ) {
-        $this->onQueue(config('mail-system.queue', 'default'));
+        /** @var string|null $queue */
+        $queue = config('mail-system.queue', 'default');
+        $this->onQueue($queue);
         $this->afterCommit();
     }
 
@@ -47,7 +50,7 @@ class TenantInvitationNotification extends Notification implements HasMailTempla
 
     public function acceptUrl(): string
     {
-        return str_replace('{token}', rawurlencode($this->token), (string) config('multi-tenancy.onboarding.invitations.accept_url'));
+        return str_replace('{token}', rawurlencode($this->token), Cfg::string('multi-tenancy.onboarding.invitations.accept_url'));
     }
 
     public function toMail(object $notifiable): MailMessage

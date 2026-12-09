@@ -6,6 +6,7 @@ use App\Contracts\BillingNoticeServiceInterface;
 use App\Contracts\NotificationServiceInterface;
 use App\Enums\InvoiceReason;
 use App\Enums\SubscriptionStatus;
+use App\Helpers\Cfg;
 use App\Models\Invoice;
 use App\Models\Subscription;
 use App\Models\Tenant;
@@ -83,8 +84,8 @@ class BillingNoticeService implements BillingNoticeServiceInterface
     {
         $counts = ['billing_trial_ending' => 0, 'billing_renewal_upcoming' => 0];
         $now = now();
-        $trialLimit = $now->copy()->addDays((int) config('billing.notices.trial_ending_days', 3));
-        $renewalLimit = $now->copy()->addDays((int) config('billing.notices.renewal_upcoming_days', 3));
+        $trialLimit = $now->copy()->addDays(Cfg::int('billing.notices.trial_ending_days', 3));
+        $renewalLimit = $now->copy()->addDays(Cfg::int('billing.notices.renewal_upcoming_days', 3));
 
         $rows = TenantQuery::withoutTenant(fn () => DB::table('subscriptions')
             ->join('tenants', 'tenants.id', '=', 'subscriptions.tenant_id')
@@ -99,7 +100,7 @@ class BillingNoticeService implements BillingNoticeServiceInterface
                         ->where('subscriptions.current_period_end', '>', $now)->where('subscriptions.current_period_end', '<=', $renewalLimit));
             })
             ->orderBy('subscriptions.id')
-            ->limit((int) config('billing.notices.batch', 500))
+            ->limit(Cfg::int('billing.notices.batch', 500))
             ->get(['subscriptions.id', 'subscriptions.tenant_id']), 'barrido de avisos de facturación (billing:notify)');
 
         foreach ($rows as $row) {
@@ -162,7 +163,7 @@ class BillingNoticeService implements BillingNoticeServiceInterface
 
         return DB::transaction(function () use ($tenant, $subscription, $type, $key, $params, $recipients): bool {
             // `tenant_id` explícito y siempre el de la suscripción cargada (que ya salió del tenant del contexto).
-            abort_unless((int) $subscription->tenant_id === (int) $tenant->getKey(), 500);
+            abort_unless((int) $subscription->tenant_id === $tenant->id, 500);
 
             $claimed = DB::table('billing_notices')->insertOrIgnore([
                 'tenant_id' => $subscription->tenant_id,
@@ -191,7 +192,9 @@ class BillingNoticeService implements BillingNoticeServiceInterface
      */
     private function recipients(Tenant $tenant): Collection
     {
-        $roles = array_map('strval', (array) config('billing.notices.recipient_roles', ['owner', 'admin']));
+        /** @var array<int|string, scalar> $configured */
+        $configured = (array) config('billing.notices.recipient_roles', ['owner', 'admin']);
+        $roles = array_map('strval', $configured);
 
         return User::query()
             ->whereIn('id', DB::table('tenant_user')
@@ -210,7 +213,7 @@ class BillingNoticeService implements BillingNoticeServiceInterface
      */
     private function url(string $key, array $vars = []): string
     {
-        $url = (string) config("billing.notices.{$key}", '');
+        $url = Cfg::string("billing.notices.{$key}", '');
 
         foreach ($vars as $name => $value) {
             $url = str_replace('{'.$name.'}', (string) $value, $url);

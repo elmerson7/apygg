@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Helpers\Cfg;
 use App\Models\Mail\MailAccount;
 use App\Models\Mail\MailProvider;
 use App\Models\Mail\MailSetting;
@@ -21,7 +22,7 @@ class MailSystemSeeder extends Seeder
 {
     public function run(): void
     {
-        $driver = (string) config('mail.fallback', 'log');
+        $driver = Cfg::string('mail.fallback', 'log');
 
         $provider = MailProvider::firstOrCreate(
             ['driver' => $driver],
@@ -38,11 +39,11 @@ class MailSystemSeeder extends Seeder
         );
 
         $account = MailAccount::firstOrCreate(
-            ['from_email' => (string) config('mail.from.address')],
+            ['from_email' => Cfg::string('mail.from.address')],
             [
                 'name' => 'Cuenta principal',
                 'mail_provider_id' => $provider->id,
-                'from_name' => (string) config('mail.from.name'),
+                'from_name' => Cfg::string('mail.from.name'),
                 'is_active' => true,
                 'is_default' => true,
                 'priority' => 0,

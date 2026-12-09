@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Files;
 
+use App\Helpers\Cfg;
 use App\Http\Requests\BaseFormRequest;
 use Illuminate\Validation\Rules\File;
 
@@ -27,16 +28,23 @@ class StoreFileRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $maxSize = config('files.max_sizes.default', 10 * 1024 * 1024); // 10MB por defecto
-        $category = $this->input('category', 'default');
+        $maxSize = Cfg::int('files.max_sizes.default', 10 * 1024 * 1024); // 10MB por defecto
+        $rawCategory = $this->input('category', 'default');
+        // Una categoría que no es texto la rechaza la regla `string` más abajo.
+        $category = is_string($rawCategory) ? $rawCategory : 'default';
 
         // Obtener límite según categoría
-        if ($category !== 'default' && isset(config('files.max_sizes')[$category])) {
-            $maxSize = config("files.max_sizes.{$category}");
+        /** @var array<string, int> $maxSizes */
+        $maxSizes = config('files.max_sizes');
+        if ($category !== 'default' && isset($maxSizes[$category])) {
+            $maxSize = $maxSizes[$category];
         }
 
         // Obtener tipos MIME permitidos según categoría
         $allowedMimes = $this->getAllowedMimesForCategory($category);
+
+        /** @var array<string, mixed> $storagePaths */
+        $storagePaths = config('files.storage_paths', []);
 
         return [
             'file' => [
@@ -48,7 +56,7 @@ class StoreFileRequest extends BaseFormRequest
             'category' => [
                 'sometimes',
                 'string',
-                'in:'.implode(',', array_keys(config('files.storage_paths', []))),
+                'in:'.implode(',', array_keys($storagePaths)),
             ],
             'description' => [
                 'sometimes',
@@ -85,7 +93,9 @@ class StoreFileRequest extends BaseFormRequest
     protected function getAllowedMimesForCategory(string $category): array
     {
         // Si la categoría tiene tipos específicos, usarlos
-        if ($category !== 'default' && isset(config('files.allowed_mimes')[$category])) {
+        /** @var array<string, mixed> $allowedMimes */
+        $allowedMimes = config('files.allowed_mimes');
+        if ($category !== 'default' && isset($allowedMimes[$category])) {
             return array_values(array_filter((array) config("files.allowed_mimes.{$category}"), is_string(...)));
         }
 

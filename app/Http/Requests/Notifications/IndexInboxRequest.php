@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Notifications;
 
+use App\Helpers\Cfg;
 use App\Http\Requests\BaseFormRequest;
 
 /**
@@ -17,7 +18,7 @@ class IndexInboxRequest extends BaseFormRequest
         return [
             'unread' => ['sometimes', 'boolean'],
             'type' => ['sometimes', 'string', 'max:64'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.(int) config('notifications.inbox.max_per_page', 100)],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.Cfg::int('notifications.inbox.max_per_page', 100)],
         ];
     }
 }

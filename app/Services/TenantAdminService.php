@@ -40,7 +40,7 @@ class TenantAdminService implements TenantAdminServiceInterface
             }
 
             $locked->update(['status' => $to]);
-            $this->audit->recordAction($action, $locked, $reason, ['from' => $from->value, 'to' => $to->value], (int) $locked->getKey());
+            $this->audit->recordAction($action, $locked, $reason, ['from' => $from->value, 'to' => $to->value], $locked->id);
 
             return $locked;
         });

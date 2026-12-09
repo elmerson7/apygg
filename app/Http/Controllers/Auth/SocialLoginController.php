@@ -28,10 +28,17 @@ class SocialLoginController extends Controller
      */
     public function store(SocialLoginRequest $request, string $provider): JsonResponse
     {
+        /** @var string|null $idToken */
+        $idToken = $request->input('id_token');
+        /** @var string|null $accessToken */
+        $accessToken = $request->input('access_token');
+        /** @var string|null $nonce */
+        $nonce = $request->input('nonce');
+
         $result = $this->social->exchange($provider, [
-            'id_token' => $request->input('id_token'),
-            'access_token' => $request->input('access_token'),
-            'nonce' => $request->input('nonce'),
+            'id_token' => $idToken,
+            'access_token' => $accessToken,
+            'nonce' => $nonce,
         ], $request->ip());
 
         return $this->sessionResponse($result);

@@ -64,7 +64,7 @@ class SocialLoginService implements SocialLoginServiceInterface
         }
 
         $limiterKey = 'social-login:fail:'.($ipAddress ?? 'unknown');
-        $max = max(1, (int) config('social-login.max_failures_per_ip', 10));
+        $max = max(1, $this->configInt('social-login.max_failures_per_ip', 10));
 
         if (RateLimiter::tooManyAttempts($limiterKey, $max)) {
             throw SocialLoginException::rateLimited(RateLimiter::availableIn($limiterKey));
@@ -73,7 +73,7 @@ class SocialLoginService implements SocialLoginServiceInterface
         try {
             $identity = $this->resolver->resolve($provider, $credentials);
         } catch (SocialLoginException $e) {
-            RateLimiter::hit($limiterKey, max(1, (int) config('social-login.failure_window_minutes', 15)) * 60);
+            RateLimiter::hit($limiterKey, max(1, $this->configInt('social-login.failure_window_minutes', 15)) * 60);
             LogService::warning('Login social rechazado', ['provider' => $provider, 'ip' => $ipAddress, 'code' => $e->getType()], 'security');
 
             throw $e;
@@ -195,5 +195,13 @@ class SocialLoginService implements SocialLoginServiceInterface
             'email_verified' => $identity->emailVerified,
             'last_login_at' => now(),
         ]);
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

@@ -2,6 +2,9 @@
 
 use Dedoc\Scramble\Http\Middleware\RestrictedDocsAccess;
 
+/** @var string $appTitle */
+$appTitle = config('app.title');
+
 return [
     /*
      * Prefijo de la API. Vacío: las rutas cuelgan de la raíz (no existe /api). No lo pongas a `null`:
@@ -59,7 +62,7 @@ return [
         /*
          * Define the title of the documentation's website. App name is used when this config is `null`.
          */
-        'title' => config('app.title').' Documentation',
+        'title' => $appTitle.' Documentation',
 
         /*
          * Define the theme of the documentation. Available options are `light`, `dark`, and `system`.

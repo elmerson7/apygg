@@ -52,7 +52,7 @@ class AccountDeletionService implements AccountDeletionServiceInterface
                 'user_id' => $user->getKey(),
                 'status' => AccountDeletionRequest::PENDING,
                 'requested_at' => now(),
-                'scheduled_for' => now()->addDays(max(0, (int) config('privacy.deletion.grace_days', 14))),
+                'scheduled_for' => now()->addDays(max(0, $this->configInt('privacy.deletion.grace_days', 14))),
                 'ip_address' => $ip,
             ]);
 
@@ -91,7 +91,7 @@ class AccountDeletionService implements AccountDeletionServiceInterface
     public function dueIds(): array
     {
         return array_values(AccountDeletionRequest::query()->where('status', AccountDeletionRequest::PENDING)
-            ->where('scheduled_for', '<=', now())->orderBy('id')->limit(500)->pluck('id')->map(fn ($id) => (int) $id)->all());
+            ->where('scheduled_for', '<=', now())->orderBy('id')->limit(500)->pluck('id')->map(fn (mixed $id): int => is_scalar($id) ? (int) $id : 0)->all());
     }
 
     public function execute(int $requestId): void
@@ -136,7 +136,7 @@ class AccountDeletionService implements AccountDeletionServiceInterface
 
             $request->forceFill(['status' => AccountDeletionRequest::COMPLETED, 'completed_at' => now(), 'ip_address' => null])->save();
 
-            return (int) $user->getKey();
+            return $user->id;
         });
 
         if ($userId !== null) {
@@ -152,15 +152,18 @@ class AccountDeletionService implements AccountDeletionServiceInterface
 
     public function purgeFinished(): int
     {
-        $days = (int) config('privacy.retention.deletion_requests_days', 365);
+        $days = $this->configInt('privacy.retention.deletion_requests_days', 365);
 
         if ($days <= 0) {
             return 0;
         }
 
-        return AccountDeletionRequest::query()
+        /** @var int $purged */
+        $purged = AccountDeletionRequest::query()
             ->whereIn('status', [AccountDeletionRequest::COMPLETED, AccountDeletionRequest::CANCELLED, AccountDeletionRequest::FAILED])
             ->where('updated_at', '<', now()->subDays($days))->delete();
+
+        return $purged;
     }
 
     /**
@@ -194,7 +197,7 @@ class AccountDeletionService implements AccountDeletionServiceInterface
     {
         return array_values(DB::table('tenant_user')->where('user_id', $user->getKey())
             ->where('role', TenantRoles::owner())->where('status', TenantMembershipStatus::Active->value)
-            ->pluck('tenant_id')->map(fn ($id) => (int) $id)->all());
+            ->pluck('tenant_id')->map(fn (mixed $id): int => is_scalar($id) ? (int) $id : 0)->all());
     }
 
     /**
@@ -213,7 +216,7 @@ class AccountDeletionService implements AccountDeletionServiceInterface
                 ->where('other.user_id', '!=', $user->getKey())
                 ->where('other.role', TenantRoles::owner())
                 ->where('other.status', TenantMembershipStatus::Active->value))
-            ->orderBy('tu.tenant_id')->pluck('tu.tenant_id')->map(fn ($id) => (int) $id)->all());
+            ->orderBy('tu.tenant_id')->pluck('tu.tenant_id')->map(fn (mixed $id): int => is_scalar($id) ? (int) $id : 0)->all());
     }
 
     private function afterErase(int $userId): void
@@ -229,5 +232,13 @@ class AccountDeletionService implements AccountDeletionServiceInterface
         } catch (\Throwable $e) {
             report($e);
         }
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

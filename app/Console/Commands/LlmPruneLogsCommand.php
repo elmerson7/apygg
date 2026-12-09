@@ -26,7 +26,9 @@ class LlmPruneLogsCommand extends Command
 
     public function handle(): int
     {
-        $days = (int) ($this->option('days') ?: config('llm.logs_retention_days', 90));
+        /** @var int|string|null $daysOption */
+        $daysOption = $this->option('days') ?: config('llm.logs_retention_days', 90);
+        $days = (int) $daysOption;
 
         if ($days < 1) {
             $this->error('El número de días debe ser mayor que 0.');
@@ -58,7 +60,9 @@ class LlmPruneLogsCommand extends Command
                 break;
             }
 
-            $deleted += LlmAuditLog::whereIn('id', $batch)->delete();
+            /** @var int $batchDeleted */
+            $batchDeleted = LlmAuditLog::whereIn('id', $batch)->delete();
+            $deleted += $batchDeleted;
         }
 
         $this->info("✓ Eliminados {$deleted} registros anteriores a {$cutoff->format('Y-m-d')}.");

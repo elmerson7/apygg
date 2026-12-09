@@ -22,7 +22,10 @@ class EnsureLegalConsents
 
     public function handle(Request $request, Closure $next): Response
     {
-        if (! config('privacy.consents.enforce') || $request->isMethod('OPTIONS') || ApiPath::is($request, ...(array) config('privacy.consents.except', []))) {
+        /** @var array<int, string>|string $except */
+        $except = config('privacy.consents.except', []);
+
+        if (! config('privacy.consents.enforce') || $request->isMethod('OPTIONS') || ApiPath::is($request, ...(array) $except)) {
             return $next($request);
         }
 

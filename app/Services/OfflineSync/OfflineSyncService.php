@@ -13,6 +13,7 @@ use App\Support\OfflineSync\SyncResource;
 use App\Support\Tenancy\TenantContext;
 use App\Traits\BelongsToTenant;
 use App\Traits\ClientGeneratedId;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -50,12 +52,18 @@ class OfflineSyncService implements OfflineSyncInterface
         /** @var array<string, mixed>|null $cfg */
         $cfg = config('offline-sync.resources.'.$resource);
 
-        if (! is_array($cfg) || empty($cfg['model']) || ! is_a($cfg['model'], Model::class, true)) {
+        if (! is_array($cfg) || empty($cfg['model']) || ! is_string($cfg['model']) || ! is_a($cfg['model'], Model::class, true)) {
             throw OfflineSyncException::unknownResource();
         }
 
+        /** @var array<string, mixed> $create */
         $create = (array) ($cfg['create_rules'] ?? []);
+        /** @var array<string, mixed> $update */
         $update = isset($cfg['update_rules']) ? (array) $cfg['update_rules'] : $this->withSometimes($create);
+        /** @var class-string<JsonResource>|null $resourceClass */
+        $resourceClass = $cfg['resource'] ?? null;
+        /** @var array<string, list<string>|string> $permissions */
+        $permissions = (array) ($cfg['permissions'] ?? []);
 
         /** @var class-string<Model> $model */
         $model = $cfg['model'];
@@ -63,8 +71,8 @@ class OfflineSyncService implements OfflineSyncInterface
         return new SyncResource(
             $resource,
             $model,
-            $cfg['resource'] ?? null,
-            (array) ($cfg['permissions'] ?? []),
+            $resourceClass,
+            $permissions,
             $create,
             $update,
             (bool) ($cfg['require_if_match'] ?? false),
@@ -103,7 +111,10 @@ class OfflineSyncService implements OfflineSyncInterface
     public function present(Model $model, SyncResource $definition): array
     {
         if (method_exists($model, 'trashed') && $model->trashed()) {
-            return ['id' => $model->getKey(), 'deleted_at' => $model->getAttribute('deleted_at')?->toIso8601String()];
+            /** @var CarbonInterface|null $deletedAt */
+            $deletedAt = $model->getAttribute('deleted_at');
+
+            return ['id' => $model->getKey(), 'deleted_at' => $deletedAt?->toIso8601String()];
         }
 
         if ($definition->resource !== null) {
@@ -133,16 +144,16 @@ class OfflineSyncService implements OfflineSyncInterface
      */
     private function run(User $user, array $op): array
     {
-        $key = isset($op['idempotency_key']) ? (string) $op['idempotency_key'] : null;
+        $key = isset($op['idempotency_key']) ? $this->text($op['idempotency_key']) : null;
         $reservation = null;
 
         if ($key !== null) {
             $reservation = $this->idempotency->begin(
                 $this->tenant->id(),
-                'user:'.$user->getKey(),
+                'user:'.$user->id,
                 'sync:'.$key,
                 'SYNC',
-                '/sync/batch/'.($op['resource'] ?? '').'/'.($op['op'] ?? '').'/'.($op['id'] ?? ''),
+                '/sync/batch/'.$this->text($op['resource'] ?? '').'/'.$this->text($op['op'] ?? '').'/'.$this->text($op['id'] ?? ''),
                 $this->fingerprint($op),
             );
 
@@ -204,7 +215,9 @@ class OfflineSyncService implements OfflineSyncInterface
 
         if ($reservation !== null) {
             $stored = json_encode($result, JSON_THROW_ON_ERROR | JSON_PARTIAL_OUTPUT_ON_ERROR);
-            $this->idempotency->complete($reservation, $result['status'], [], $stored);
+            /** @var int $resultStatus */
+            $resultStatus = $result['status'];
+            $this->idempotency->complete($reservation, $resultStatus, [], $stored);
         }
 
         return $result;
@@ -216,12 +229,12 @@ class OfflineSyncService implements OfflineSyncInterface
      */
     private function execute(User $user, array $op): array
     {
-        $def = $this->definition((string) ($op['resource'] ?? ''));
+        $def = $this->definition($this->text($op['resource'] ?? ''));
         $this->assertTenantSafe($def);
 
         $data = is_array($op['data'] ?? null) ? $op['data'] : [];
-        $id = isset($op['id']) ? (string) $op['id'] : null;
-        $ifMatch = isset($op['if_match']) ? (string) $op['if_match'] : null;
+        $id = isset($op['id']) ? $this->text($op['id']) : null;
+        $ifMatch = isset($op['if_match']) ? $this->text($op['if_match']) : null;
 
         return match ($op['op'] ?? null) {
             'create' => $this->create($user, $def, $data, $id),
@@ -270,6 +283,7 @@ class OfflineSyncService implements OfflineSyncInterface
 
         $validated = Validator::make($data, $def->updateRules)->validate();
 
+        /** @var Model $fresh */
         $fresh = $this->locks->guard($model, $ifMatch, $def->requireIfMatch, function (Model $fresh) use ($validated) {
             $fresh->fill($validated)->save();
 
@@ -293,6 +307,7 @@ class OfflineSyncService implements OfflineSyncInterface
             return [200, $model, true]; // ya borrado: idempotente
         }
 
+        /** @var Model $fresh */
         $fresh = $this->locks->guard($model, $ifMatch, $def->requireIfMatch, function (Model $fresh) {
             $fresh->delete();
 
@@ -330,7 +345,7 @@ class OfflineSyncService implements OfflineSyncInterface
     private function success(array $op, array $outcome): array
     {
         [$status, $model] = $outcome;
-        $def = $this->definition((string) $op['resource']);
+        $def = $this->definition($this->text($op['resource']));
         $model->refresh(); // lo que ve la BD: el ETag se calcula siempre sobre la fila leída
 
         return [
@@ -454,5 +469,11 @@ class OfflineSyncService implements OfflineSyncInterface
         ]);
 
         return hash('sha256', (string) json_encode($payload, JSON_PARTIAL_OUTPUT_ON_ERROR));
+    }
+
+    /** Un campo de la operación que debe ser texto (null/array no son identificadores válidos: cadena vacía). */
+    private function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 }

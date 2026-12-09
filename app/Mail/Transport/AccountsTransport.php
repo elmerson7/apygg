@@ -2,6 +2,7 @@
 
 namespace App\Mail\Transport;
 
+use App\Helpers\Cfg;
 use App\Models\Mail\MailAccount;
 use App\Models\Mail\MailLog;
 use Closure;
@@ -92,7 +93,7 @@ class AccountsTransport extends AbstractTransport
      */
     private function fallbackDriver(): string
     {
-        $driver = (string) config('mail.fallback', 'log');
+        $driver = Cfg::string('mail.fallback', 'log');
 
         return $driver === 'accounts' ? 'log' : $driver;
     }

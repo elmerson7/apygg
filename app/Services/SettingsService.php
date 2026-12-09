@@ -51,12 +51,12 @@ class SettingsService implements SettingsServiceInterface
 
         // Validar tipo si se proporciona
         if (isset($data['type']) && isset($data['value'])) {
-            $this->validateType($data['value'], $data['type']);
+            $this->validateType($data['value'], $this->asString($data['type']));
         }
 
         // Encriptar valor si is_encrypted es true
         if (isset($data['is_encrypted']) && $data['is_encrypted'] === true && isset($data['value'])) {
-            $data['value'] = $this->encryptValue($data['value']);
+            $data['value'] = $this->encryptValue($this->asString($data['value']));
         }
 
         // Crear setting
@@ -96,7 +96,7 @@ class SettingsService implements SettingsServiceInterface
 
         // Validar tipo si se proporciona
         if (isset($data['type']) && isset($data['value'])) {
-            $this->validateType($data['value'], $data['type']);
+            $this->validateType($data['value'], $this->asString($data['type']));
         }
 
         // Manejar encriptación
@@ -108,11 +108,11 @@ class SettingsService implements SettingsServiceInterface
             if ($willBeEncrypted) {
                 // Verificar si el valor ya está encriptado (no intentar encriptar dos veces)
                 try {
-                    $this->decryptValue($data['value']);
+                    $this->decryptValue($this->asString($data['value']));
                     // Si se puede desencriptar, significa que ya está encriptado, no hacer nada
                 } catch (\Exception $e) {
                     // Si no se puede desencriptar, significa que es un valor nuevo sin encriptar, encriptarlo
-                    $data['value'] = $this->encryptValue($data['value']);
+                    $data['value'] = $this->encryptValue($this->asString($data['value']));
                 }
             }
             // Si el nuevo valor NO debe estar encriptado, asegurarse de que no lo esté
@@ -121,7 +121,7 @@ class SettingsService implements SettingsServiceInterface
             // Si no se proporciona nuevo valor pero cambia el estado de encriptación
             if ($willBeEncrypted) {
                 // Cambia de no encriptado a encriptado: encriptar el valor actual
-                $data['value'] = $this->encryptValue($setting->getDecryptedValue());
+                $data['value'] = $this->encryptValue($this->asString($setting->getDecryptedValue()));
             } else {
                 // Cambia de encriptado a no encriptado: desencriptar el valor actual
                 $data['value'] = $this->decryptValue((string) $setting->value);
@@ -197,9 +197,12 @@ class SettingsService implements SettingsServiceInterface
 
         // Los settings son de PLATAFORMA: su caché no lleva prefijo de tenant (si no, una escritura
         // de plataforma no invalidaría la copia de cada tenant).
-        return app(TenantContext::class)->withoutTenant(
+        /** @var Settings|null $setting */
+        $setting = app(TenantContext::class)->withoutTenant(
             fn () => CacheService::remember($cacheKey, self::CACHE_TTL, fn () => Settings::byKey($key)->first())
         );
+
+        return $setting;
     }
 
     /**
@@ -224,7 +227,7 @@ class SettingsService implements SettingsServiceInterface
      * Obtener todos los settings de un grupo
      *
      * @param  string  $group  Grupo a buscar
-     * @return Collection<int, mixed> Colección de settings
+     * @return Collection<int, Settings> Colección de settings
      */
     public function getByGroup(string $group): Collection
     {
@@ -234,7 +237,7 @@ class SettingsService implements SettingsServiceInterface
     /**
      * Obtener solo settings públicos
      *
-     * @return Collection<int, mixed> Colección de settings públicos
+     * @return Collection<int, Settings> Colección de settings públicos
      */
     public function getPublic(): Collection
     {
@@ -252,8 +255,8 @@ class SettingsService implements SettingsServiceInterface
         $query = Settings::query();
 
         // Filtrar por grupo
-        if (! empty($filters['group'])) {
-            $query->byGroup($filters['group']);
+        if (! empty($filters['group']) && is_scalar($filters['group'])) {
+            $query->byGroup((string) $filters['group']);
         }
 
         // Filtrar por is_public
@@ -262,8 +265,8 @@ class SettingsService implements SettingsServiceInterface
         }
 
         // Buscar por término
-        if (isset($filters['search']) && ! empty($filters['search'])) {
-            $query->search($filters['search']);
+        if (isset($filters['search']) && ! empty($filters['search']) && is_scalar($filters['search'])) {
+            $query->search((string) $filters['search']);
         }
 
         // Ordenamiento
@@ -271,13 +274,13 @@ class SettingsService implements SettingsServiceInterface
         $sortDirection = $filters['direction'] ?? 'desc';
         $allowedSortFields = ['key', 'group', 'created_at', 'updated_at'];
 
-        if (in_array($sortField, $allowedSortFields)) {
-            $query->orderBy($sortField, in_array($sortDirection, ['asc', 'desc']) ? $sortDirection : 'desc');
+        if (is_string($sortField) && in_array($sortField, $allowedSortFields)) {
+            $query->orderBy($sortField, $sortDirection === 'asc' ? 'asc' : 'desc');
         }
 
         // Paginación
         $perPage = $filters['per_page'] ?? 20;
-        $perPage = min(max(1, (int) $perPage), 100);
+        $perPage = min(max(1, is_scalar($perPage) ? (int) $perPage : 20), 100);
 
         return $query->paginate($perPage);
     }
@@ -303,7 +306,27 @@ class SettingsService implements SettingsServiceInterface
      */
     public function decryptValue(string $encryptedValue): string
     {
-        return $this->security->decrypt($encryptedValue);
+        /** @var string $value El contrato lo declara `mixed`, pero la implementación devuelve siempre texto. */
+        $value = $this->security->decrypt($encryptedValue);
+
+        return $value;
+    }
+
+    /**
+     * Un valor de entrada que debe ser texto (los escalares se convierten como lo haría PHP al
+     * pasarlos a un parámetro `string`; un array u objeto no es un valor válido).
+     */
+    private function asString(mixed $value): string
+    {
+        if (is_string($value)) {
+            return $value;
+        }
+
+        if (is_scalar($value)) {
+            return (string) $value;
+        }
+
+        throw BusinessLogicException::ruleViolation('El valor del setting debe ser un texto o un escalar');
     }
 
     /**
@@ -320,7 +343,7 @@ class SettingsService implements SettingsServiceInterface
         $isValid = match ($type) {
             'string' => is_string($value),
             'integer' => is_numeric($value),
-            'boolean' => is_bool($value) || in_array(strtolower((string) $value), ['true', 'false', '1', '0', 'yes', 'no']),
+            'boolean' => is_bool($value) || in_array(strtolower(is_scalar($value) ? (string) $value : ''), ['true', 'false', '1', '0', 'yes', 'no']),
             'json' => is_string($value) && json_decode($value) !== null && json_last_error() === JSON_ERROR_NONE,
             'array' => is_array($value) || (is_string($value) && json_decode($value) !== null && is_array(json_decode($value, true))),
             default => false,

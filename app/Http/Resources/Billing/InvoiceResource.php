@@ -18,6 +18,7 @@ class InvoiceResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var Invoice $i */
         $i = $this->resource;
 
         return [

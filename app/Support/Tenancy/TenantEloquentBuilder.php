@@ -120,11 +120,13 @@ class TenantEloquentBuilder extends Builder
                 continue;
             }
 
+            /** @var int|string|null $current */
             $current = $row['tenant_id'] ?? null;
 
             if ($context->isWithoutTenant()) {
                 // Plataforma: cada fila declara su tenant (o lo toma del contexto si lo hay).
-                $rows[$i]['tenant_id'] = $current ?? $context->id() ?? throw MissingTenantContext::forModel($model, $operation);
+                $row['tenant_id'] = $current ?? $context->id() ?? throw MissingTenantContext::forModel($model, $operation);
+                $rows[$i] = $row;
 
                 continue;
             }
@@ -132,12 +134,19 @@ class TenantEloquentBuilder extends Builder
             $expected = $context->requireId($model, $operation);
 
             if ($current === null) {
-                $rows[$i]['tenant_id'] = $expected;
+                $row['tenant_id'] = $expected;
+                $rows[$i] = $row;
             } elseif ((int) $current !== $expected) {
                 throw CrossTenantViolation::foreignRecord($model);
             }
         }
 
-        return $single ? $rows[0] : $rows;
+        if ($single) {
+            $first = $rows[0];
+
+            return is_array($first) ? $first : $values;
+        }
+
+        return $rows;
     }
 }

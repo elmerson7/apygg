@@ -32,10 +32,12 @@ class AdaptiveRateLimitingMiddleware
         $endpointType = $this->getEndpointType($request);
 
         // Obtener configuración del límite
+        /** @var array{by: string, max_attempts: int, decay_minutes: int}|null $limitConfig */
         $limitConfig = config("rate-limiting.limits.{$endpointType}");
 
         if (! $limitConfig) {
             // Si no hay configuración, usar límite por defecto
+            /** @var array{by: string, max_attempts: int, decay_minutes: int} $limitConfig */
             $limitConfig = config('rate-limiting.limits.read');
         }
 
@@ -63,7 +65,9 @@ class AdaptiveRateLimitingMiddleware
 
         // Agregar headers informativos si está habilitado
         if (config('rate-limiting.include_headers', true)) {
-            $remaining = max(0, $maxAttempts - RateLimiter::attempts($key));
+            /** @var int $attempts */
+            $attempts = RateLimiter::attempts($key);
+            $remaining = max(0, $maxAttempts - $attempts);
             $resetAt = now()->addSeconds($decayMinutes * 60)->timestamp;
 
             $response->headers->set('X-RateLimit-Limit', $maxAttempts);
@@ -83,6 +87,7 @@ class AdaptiveRateLimitingMiddleware
         $method = $request->method();
 
         // Verificar patrones específicos primero
+        /** @var array<string, list<string>> $patterns */
         $patterns = config('rate-limiting.patterns', []);
 
         foreach ($patterns as $type => $typePatterns) {
@@ -123,6 +128,7 @@ class AdaptiveRateLimitingMiddleware
      */
     protected function isAuthEndpoint(string $path): bool
     {
+        /** @var list<string> $authPatterns */
         $authPatterns = config('rate-limiting.patterns.auth', []);
 
         foreach ($authPatterns as $pattern) {
@@ -169,6 +175,7 @@ class AdaptiveRateLimitingMiddleware
      */
     protected function isExcepted(Request $request): bool
     {
+        /** @var list<string> $exceptions */
         $exceptions = config('rate-limiting.except', []);
 
         foreach ($exceptions as $exception) {

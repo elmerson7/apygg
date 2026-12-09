@@ -28,8 +28,11 @@ class StripeEventsHandler implements InboundWebhookHandlerInterface
 
     public function handle(InboundWebhookReceipt $receipt): void
     {
-        $type = (string) ($receipt->payload['type'] ?? '');
-        $object = is_array($receipt->payload['data']['object'] ?? null) ? $receipt->payload['data']['object'] : [];
+        /** @var array{type?: scalar|null, data?: array{object?: mixed}} $payload */
+        $payload = $receipt->payload;
+        $type = (string) ($payload['type'] ?? '');
+        /** @var array<string, mixed> $object */
+        $object = is_array($payload['data']['object'] ?? null) ? $payload['data']['object'] : [];
 
         if ($receipt->tenant_id === null) {
             LogService::info('Stripe: evento sin cobro local conocido, se ignora', ['type' => $type, 'receipt_id' => $receipt->id], 'security');
@@ -58,12 +61,14 @@ class StripeEventsHandler implements InboundWebhookHandlerInterface
      */
     private function refunded(array $charge): void
     {
+        /** @var array{payment_intent?: mixed, amount_refunded?: scalar, refunds?: array{data?: mixed}, metadata?: mixed, currency?: scalar|null} $charge */
         $pi = $charge['payment_intent'] ?? null;
 
         if (! is_string($pi) || ! isset($charge['amount_refunded'])) {
             throw new InvalidOutputError('charge.refunded sin payment_intent o importe', 'payments');
         }
 
+        /** @var list<array{id?: mixed}> $refunds */
         $refunds = is_array($charge['refunds']['data'] ?? null) ? $charge['refunds']['data'] : [];
         $latest = $refunds[0]['id'] ?? null;
 
@@ -77,6 +82,7 @@ class StripeEventsHandler implements InboundWebhookHandlerInterface
      */
     private function dispute(array $dispute): void
     {
+        /** @var array{payment_intent?: mixed, id?: mixed, reason?: scalar|null} $dispute */
         $pi = $dispute['payment_intent'] ?? null;
         $id = $dispute['id'] ?? null;
 

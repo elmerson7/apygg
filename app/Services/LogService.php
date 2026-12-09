@@ -40,7 +40,10 @@ class LogService
             self::setTraceId();
         }
 
-        return request()->attributes->get('trace_id');
+        /** @var string|null $traceId */
+        $traceId = request()->attributes->get('trace_id');
+
+        return $traceId;
     }
 
     /**
@@ -388,6 +391,7 @@ class LogService
                 foreach ($context as $key => $value) {
                     // setContext requiere un array, setTag para valores simples
                     if (is_array($value)) {
+                        /** @var array<string, mixed> $value */
                         $scope->setContext($key, $value);
                     } elseif (is_scalar($value)) {
                         $scope->setTag($key, (string) $value);

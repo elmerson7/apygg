@@ -23,11 +23,14 @@ class ImpersonationController extends Controller
         $actor = $request->user('api');
         abort_unless($actor instanceof User, 401);
 
+        /** @var string|null $reason */
+        $reason = $request->input('reason');
+
         $data = $this->impersonation->start(
             $actor,
             $target,
-            $request->input('reason'),
-            $request->filled('tenant_id') ? (int) $request->input('tenant_id') : null,
+            $reason,
+            $request->filled('tenant_id') ? $request->integer('tenant_id') : null,
         );
 
         return $this->sendSuccess($data, 'Impersonación iniciada');

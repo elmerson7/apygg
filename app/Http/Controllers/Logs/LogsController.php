@@ -75,7 +75,8 @@ class LogsController extends Controller
      */
     public function clearActivity(Request $request): JsonResponse
     {
-        $days = max(1, (int) $request->input('days', 90));
+        $days = max(1, $request->integer('days', 90));
+        /** @var int $deleted */
         $deleted = ActivityLog::where('created_at', '<', now()->subDays($days))->delete();
 
         return $this->sendSuccess(null, "{$deleted} activity logs eliminados (anteriores a {$days} días)");
@@ -87,7 +88,8 @@ class LogsController extends Controller
      */
     public function clearApi(Request $request): JsonResponse
     {
-        $days = max(1, (int) $request->input('days', 30));
+        $days = max(1, $request->integer('days', 30));
+        /** @var int $deleted */
         $deleted = ApiLog::where('created_at', '<', now()->subDays($days))->delete();
 
         return $this->sendSuccess(null, "{$deleted} api logs eliminados (anteriores a {$days} días)");
@@ -99,7 +101,8 @@ class LogsController extends Controller
      */
     public function clearSecurity(Request $request): JsonResponse
     {
-        $days = max(1, (int) $request->input('days', 180));
+        $days = max(1, $request->integer('days', 180));
+        /** @var int $deleted */
         $deleted = SecurityLog::where('created_at', '<', now()->subDays($days))->delete();
 
         return $this->sendSuccess(null, "{$deleted} security logs eliminados (anteriores a {$days} días)");

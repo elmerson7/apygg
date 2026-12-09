@@ -54,7 +54,7 @@ class TenantInvitationService implements TenantInvitationServiceInterface
         };
 
         if (! empty($filters['search'])) {
-            $query->where('email', 'ILIKE', '%'.addcslashes(mb_strtolower((string) $filters['search']), '\\%_').'%');
+            $query->where('email', 'ILIKE', '%'.addcslashes(mb_strtolower(is_scalar($filters['search']) ? (string) $filters['search'] : ''), '\\%_').'%');
         }
 
         return $query->orderByDesc('id')->paginate($perPage);
@@ -85,13 +85,15 @@ class TenantInvitationService implements TenantInvitationServiceInterface
                     throw TenantOnboardingException::invitationAlreadyPending();
                 }
 
-                $max = (int) config('multi-tenancy.onboarding.invitations.max_pending', 0);
+                /** @var int|string|null $configuredMax */
+                $configuredMax = config('multi-tenancy.onboarding.invitations.max_pending', 0);
+                $max = (int) $configuredMax;
                 if ($max > 0 && TenantInvitation::query()->where('tenant_id', $tenant->getKey())->usable()->count() >= $max) {
                     throw TenantOnboardingException::invitationLimitReached();
                 }
 
                 // `max_members` del plan: miembros (activos o suspendidos) + invitaciones pendientes, con el tenant bloqueado.
-                $this->limits->ensureWithin('max_members', $this->seats($tenant), 1, (int) $tenant->getKey());
+                $this->limits->ensureWithin('max_members', $this->seats($tenant), 1, $tenant->id);
 
                 return TenantInvitation::create([
                     'email' => $email,
@@ -180,7 +182,7 @@ class TenantInvitationService implements TenantInvitationServiceInterface
             try {
                 return DB::transaction(function () use ($user, $tenant, $found): string {
                     // Bloquea la invitación: dos aceptaciones a la vez se ordenan y la segunda ve `accepted_at`.
-                    $invitation = TenantInvitation::query()->lockForUpdate()->findOrFail((int) $found->getKey());
+                    $invitation = TenantInvitation::query()->lockForUpdate()->findOrFail($found->id);
 
                     $this->assertOpen($invitation);
 
@@ -199,7 +201,7 @@ class TenantInvitationService implements TenantInvitationServiceInterface
 
                     // Serializa con las altas y revisa `max_members` (tras una bajada de plan ya no caben más; nada se borra).
                     Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->firstOrFail();
-                    $this->limits->ensureWithin('max_members', (int) DB::table('tenant_user')->where('tenant_id', $tenant->getKey())->count(), 1, (int) $tenant->getKey());
+                    $this->limits->ensureWithin('max_members', DB::table('tenant_user')->where('tenant_id', $tenant->getKey())->count(), 1, $tenant->id);
 
                     $tenant->users()->attach($user->getKey(), [
                         'status' => TenantMembershipStatus::Active->value,
@@ -210,7 +212,7 @@ class TenantInvitationService implements TenantInvitationServiceInterface
 
                     $invitation->forceFill(['accepted_at' => now(), 'accepted_by' => $user->getKey()])->save();
 
-                    $this->audit->recordAction('tenant.member-added', $tenant, null, ['user_id' => $user->getKey(), 'role' => $invitation->role, 'invitation_id' => $invitation->getKey()], (int) $tenant->getKey());
+                    $this->audit->recordAction('tenant.member-added', $tenant, null, ['user_id' => $user->getKey(), 'role' => $invitation->role, 'invitation_id' => $invitation->getKey()], $tenant->id);
 
                     return $invitation->role;
                 });
@@ -234,7 +236,7 @@ class TenantInvitationService implements TenantInvitationServiceInterface
     /** Plazas ocupadas: membresías (cualquier estado) + invitaciones pendientes aún utilizables. */
     private function seats(Tenant $tenant): int
     {
-        return (int) DB::table('tenant_user')->where('tenant_id', $tenant->getKey())->count()
+        return DB::table('tenant_user')->where('tenant_id', $tenant->getKey())->count()
             + TenantInvitation::query()->where('tenant_id', $tenant->getKey())->usable()->count();
     }
 
@@ -292,7 +294,10 @@ class TenantInvitationService implements TenantInvitationServiceInterface
 
     private function expiry(): CarbonInterface
     {
-        return now()->addHours(max(1, (int) config('multi-tenancy.onboarding.invitations.ttl_hours', 168)));
+        /** @var int|string|null $hours */
+        $hours = config('multi-tenancy.onboarding.invitations.ttl_hours', 168);
+
+        return now()->addHours(max(1, (int) $hours));
     }
 
     private function normalize(string $email): string

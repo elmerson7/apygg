@@ -24,6 +24,7 @@ class UserResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var User $user */
         $user = $this->resource;
 
         return array_merge($this->getBaseFields(), [

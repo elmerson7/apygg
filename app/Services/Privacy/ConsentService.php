@@ -199,7 +199,10 @@ class ConsentService implements ConsentServiceInterface
      */
     private function required(): array
     {
-        return array_values(array_map('strval', (array) config('privacy.consents.required', [])));
+        /** @var list<int|string> $required */
+        $required = (array) config('privacy.consents.required', []);
+
+        return array_map('strval', $required);
     }
 
     /**
@@ -245,7 +248,7 @@ class ConsentService implements ConsentServiceInterface
     {
         $docs = LegalDocument::query()->where('key', $key)->where('version', $version)->get();
 
-        foreach (array_filter([$locale ?? app()->getLocale(), (string) config('app.fallback_locale')]) as $wanted) {
+        foreach (array_filter([$locale ?? app()->getLocale(), $this->configString('app.fallback_locale')]) as $wanted) {
             $hit = $docs->firstWhere('locale', $wanted);
             if ($hit instanceof LegalDocument) {
                 return $hit;
@@ -271,5 +274,13 @@ class ConsentService implements ConsentServiceInterface
         ];
 
         return $withBody ? $row + ['body' => $doc->body] : $row;
+    }
+
+    private function configString(string $key, string $default = ''): string
+    {
+        /** @var string|null $value */
+        $value = config($key, $default);
+
+        return (string) $value;
     }
 }

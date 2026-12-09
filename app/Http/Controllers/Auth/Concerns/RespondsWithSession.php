@@ -22,14 +22,20 @@ trait RespondsWithSession
     {
         // Con 2FA activo no hay tokens todavía: el cliente completa en POST /auth/2fa/verify.
         if (isset($result['two_factor'])) {
+            /** @var array{challenge_token: string, expires_in: int} $twoFactor */
+            $twoFactor = $result['two_factor'];
+
             return $this->sendSuccess([
                 'two_factor_required' => true,
-                'challenge_token' => $result['two_factor']['challenge_token'],
-                'expires_in' => $result['two_factor']['expires_in'],
+                'challenge_token' => $twoFactor['challenge_token'],
+                'expires_in' => $twoFactor['expires_in'],
             ], 'Verificación en dos pasos requerida');
         }
 
-        return $this->sendSuccess($this->authPayload($result['user'], $result['tokens']), $message);
+        /** @var array{user: User, tokens: array{access_token: string, refresh_token: string}} $session */
+        $session = $result;
+
+        return $this->sendSuccess($this->authPayload($session['user'], $session['tokens']), $message);
     }
 
     /**

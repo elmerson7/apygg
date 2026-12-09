@@ -199,7 +199,10 @@ class ScanLazyLoadingCommand extends Command
     {
         foreach ($this->candidateTables($parameter) as $table) {
             try {
-                if ($value = DB::table($table)->value('id')) {
+                /** @var int|string|null $value */
+                $value = DB::table($table)->value('id');
+
+                if ($value) {
                     return $value;
                 }
             } catch (\Throwable) {

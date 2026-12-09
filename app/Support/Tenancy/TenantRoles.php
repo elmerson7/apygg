@@ -37,7 +37,10 @@ final class TenantRoles
 
     public static function rank(string $role): int
     {
-        return (int) config("multi-tenancy.onboarding.roles.{$role}.rank", 0);
+        /** @var int|string|null $rank */
+        $rank = config("multi-tenancy.onboarding.roles.{$role}.rank", 0);
+
+        return (int) $rank;
     }
 
     public static function maxRank(): int
@@ -92,7 +95,10 @@ final class TenantRoles
 
     public static function default(): string
     {
-        return (string) config('multi-tenancy.onboarding.default_role', 'member');
+        /** @var string|null $role */
+        $role = config('multi-tenancy.onboarding.default_role', 'member');
+
+        return (string) $role;
     }
 
     /**
@@ -159,6 +165,14 @@ final class TenantRoles
         return array_values(array_filter(array_map(self::spatieName(...), self::names())));
     }
 
+    private static function teamKey(): string
+    {
+        /** @var string $key */
+        $key = config('permission.column_names.team_foreign_key', 'tenant_id');
+
+        return $key;
+    }
+
     private static function spatieName(string $role): ?string
     {
         $name = config("multi-tenancy.onboarding.roles.{$role}.spatie_role");
@@ -176,7 +190,7 @@ final class TenantRoles
 
         $found = Role::query()->where('name', $name)->where('guard_name', 'api')->when(
             PermissionTeams::enabled(),
-            fn ($q) => $q->whereNull(config('permission.column_names.team_foreign_key', 'tenant_id')),
+            fn ($q) => $q->whereNull(self::teamKey()),
         )->first();
 
         if (! $found instanceof Role) {

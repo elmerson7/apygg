@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\FileScanServiceInterface;
+use App\Helpers\Cfg;
 use App\Models\File;
 use App\Support\Tenancy\TenantQuery;
 use Throwable;
@@ -19,11 +20,11 @@ class ScanFileJob extends Job
     {
         parent::__construct();
 
-        $this->tries = max(1, (int) config('files.scanning.tries', 5));
+        $this->tries = max(1, Cfg::int('files.scanning.tries', 5));
         $this->backoff = [30, 60, 120, 300];
-        $this->timeout = (int) config('files.scanning.job_timeout', 300);
+        $this->timeout = Cfg::int('files.scanning.job_timeout', 300);
         $this->afterCommit();
-        $this->onQueue((string) config('files.scanning.queue', 'default'));
+        $this->onQueue(Cfg::string('files.scanning.queue', 'default'));
     }
 
     public function process(FileScanServiceInterface $scans): void

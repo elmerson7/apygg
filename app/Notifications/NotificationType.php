@@ -31,9 +31,12 @@ final readonly class NotificationType
 
         $known = (array) config('notifications.channels', []);
 
+        /** @var list<string> $channels */
+        $channels = array_values(array_filter((array) ($config['channels'] ?? []), fn ($c) => in_array($c, $known, true)));
+
         return new self(
             $key,
-            array_values(array_filter((array) ($config['channels'] ?? []), fn ($c) => in_array($c, $known, true))),
+            $channels,
             (bool) ($config['mandatory'] ?? false),
         );
     }

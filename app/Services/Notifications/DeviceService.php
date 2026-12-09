@@ -17,7 +17,7 @@ class DeviceService implements DeviceServiceInterface
         $existing = UserDevice::query()->where('token_hash', $hash)->first();
 
         // Un dispositivo nuevo para este usuario respeta el máximo; refrescar o mover uno existente, no.
-        if (($existing === null || $existing->user_id !== $user->getKey()) && $this->count($user) >= (int) config('notifications.devices.max_per_user', 20)) {
+        if (($existing === null || $existing->user_id !== $user->getKey()) && $this->count($user) >= $this->configInt('notifications.devices.max_per_user', 20)) {
             throw new BusinessLogicException('Has alcanzado el máximo de dispositivos registrados', 'device_limit_reached');
         }
 
@@ -63,12 +63,23 @@ class DeviceService implements DeviceServiceInterface
 
     public function purgeStale(int $days): int
     {
-        return UserDevice::query()->where(fn ($q) => $q->where('last_seen_at', '<', now()->subDays($days))
+        /** @var int $deleted */
+        $deleted = UserDevice::query()->where(fn ($q) => $q->where('last_seen_at', '<', now()->subDays($days))
             ->orWhere(fn ($q) => $q->whereNull('last_seen_at')->where('created_at', '<', now()->subDays($days))))->delete();
+
+        return $deleted;
     }
 
     private function count(User $user): int
     {
         return UserDevice::query()->where('user_id', $user->getKey())->count();
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

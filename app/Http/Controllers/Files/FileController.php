@@ -103,9 +103,10 @@ class FileController extends Controller
     public function store(StoreFileRequest $request): JsonResponse
     {
         $uploadedFile = $request->file('file');
+        /** @var string $category */
         $category = $request->input('category', 'default');
         $isPublic = $request->boolean('is_public', false);
-        /** @var array<string, mixed>|null $uploadResult */
+        /** @var array{path: string, url: string, filename: string, size: int, mime_type: string, extension: string, disk: string}|null $uploadResult */
         $uploadResult = null;
 
         $this->files->assertVisibilityAllowed($isPublic);
@@ -113,6 +114,7 @@ class FileController extends Controller
         try {
             // El disco depende de la visibilidad, no de la categoría (ver config/files.php)
             $disk = $this->files->diskFor($isPublic);
+            /** @var string $storagePath */
             $storagePath = config("files.storage_paths.{$category}", config('files.storage_paths.default'));
 
             // Valida el contenido real y guarda con nombre generado
@@ -121,8 +123,10 @@ class FileController extends Controller
 
             // Cuota del plan: cuenta, comprueba y guarda bajo el bloqueo del tenant (sin carreras).
             $file = $this->files->withStorageQuota($size, function () use ($uploadedFile, $storagePath, $disk, $isPublic, $category, $request, $size, &$uploadResult) {
+                /** @var array{path: string, url: string, filename: string, size: int, mime_type: string, extension: string, disk: string} $uploadResult */
                 $uploadResult = $this->files->upload($uploadedFile, $storagePath, null, $disk, $isPublic);
 
+                /** @var int|null $retentionDays */
                 $retentionDays = config("files.retention_policies.{$category}");
                 $expiresAt = $retentionDays ? now()->addDays($retentionDays) : null;
 
@@ -281,7 +285,9 @@ class FileController extends Controller
         // En cuarentena (antivirus pendiente, fallido o infectado) no se reparte ningún enlace.
         $this->scans->assertAvailable($file);
 
-        $minutes = (int) config('files.temporary_url_minutes', 15);
+        /** @var int|string $configuredMinutes */
+        $configuredMinutes = config('files.temporary_url_minutes', 15);
+        $minutes = (int) $configuredMinutes;
         $url = $file->is_public ? $file->getUrl() : $this->files->temporaryDownloadUrl($file, $minutes);
 
         if ($url === null) {
@@ -310,15 +316,22 @@ class FileController extends Controller
         // Multiempresa: la URL firmada es la credencial y lleva el tenant DENTRO de la firma
         // (`FileService::temporaryDownloadUrl`). Sin sesión ni X-Tenant, el contexto sale de ahí; si la
         // petición declara otro tenant (cabecera, subdominio...), se rechaza en vez de mezclar contextos.
-        $tenant = ctype_digit((string) $request->query('tenant')) ? Tenant::query()->find((int) $request->query('tenant')) : null;
+        /** @var string|null $tenantParam */
+        $tenantParam = $request->query('tenant');
+        $tenant = ctype_digit((string) $tenantParam) ? Tenant::query()->find((int) $tenantParam) : null;
 
         if (! $tenant instanceof Tenant || ! $tenant->isActive()) {
             return $this->sendError('Enlace no válido', 403);
         }
 
-        $declared = $request->header((string) config('multi-tenancy.resolution.header'));
+        /** @var string|null $headerName */
+        $headerName = config('multi-tenancy.resolution.header');
+        $declared = $request->header((string) $headerName);
 
-        if (is_string($declared) && trim($declared) !== '' && ! in_array(trim($declared), [(string) $tenant->getKey(), (string) $tenant->slug], true)) {
+        /** @var int|string $tenantKey */
+        $tenantKey = $tenant->getKey();
+
+        if (is_string($declared) && trim($declared) !== '' && ! in_array(trim($declared), [(string) $tenantKey, (string) $tenant->slug], true)) {
             return $this->sendError('Enlace no válido para este tenant', 403);
         }
 
@@ -332,9 +345,12 @@ class FileController extends Controller
 
         // Defensa en profundidad (multiempresa): la clave de almacenamiento lleva el tenant del
         // registro. Si no coincide, algo está mal en los datos y no se sirve el contenido.
+        /** @var int|string|null $fileTenantId */
+        $fileTenantId = $file->getAttribute('tenant_id');
+
         if (app(TenantContext::class)->enabled()
             && preg_match('#^(?:[A-Za-z0-9._-]+/)?tenants/(\d+)/#', (string) $file->path, $m) === 1
-            && (int) $m[1] !== (int) $file->getAttribute('tenant_id')) {
+            && (int) $m[1] !== (int) $fileTenantId) {
             return $this->sendError('El archivo no existe en el almacenamiento', 404);
         }
 

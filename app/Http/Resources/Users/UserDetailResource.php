@@ -25,6 +25,7 @@ class UserDetailResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var User $user */
         $user = $this->resource;
         $currentUser = $request->user();
 

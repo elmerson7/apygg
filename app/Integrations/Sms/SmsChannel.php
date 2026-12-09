@@ -5,6 +5,8 @@ namespace App\Integrations\Sms;
 use App\Contracts\SmsSenderInterface;
 use App\Integrations\Exceptions\PermanentIntegrationError;
 use App\Integrations\RetryPolicy;
+use App\Models\User;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -28,6 +30,7 @@ class SmsChannel
         $message = $notification->toSms($notifiable);
 
         if (is_string($message)) {
+            /** @var User|AnonymousNotifiable $notifiable */
             $to = $notifiable->routeNotificationFor('sms', $notification);
 
             if (! is_string($to) || $to === '') {

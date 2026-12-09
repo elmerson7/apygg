@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
+use App\Helpers\Cfg;
 use App\Models\Role;
 use App\Models\User;
 use App\Rules\StrongPassword;
@@ -29,8 +30,8 @@ class UserForm
                     ->unique('users', 'email', ignoreRecord: true)
                     ->disabled(fn (?User $record): bool => $record !== null && ! self::canChangeCredentials($record)),
                 TextInput::make('identity_document')->label('Documento de identidad')
-                    ->maxLength((int) config('users.identity_document.max', 50))
-                    ->regex(config('users.identity_document.regex') ?: null)
+                    ->maxLength(Cfg::int('users.identity_document.max', 50))
+                    ->regex(Cfg::string('users.identity_document.regex') ?: null)
                     ->validationMessages(['regex' => 'No tiene un formato válido'])
                     ->unique('users', 'identity_document', ignoreRecord: true),
                 TextInput::make('password')->label('Contraseña')->password()->revealable()

@@ -24,12 +24,14 @@ class SettingsResource extends BaseResource
      */
     public function toArray(Request $request): array
     {
+        /** @var Settings $setting */
         $setting = $this->resource;
         $settingsService = app(SettingsServiceInterface::class);
 
         // Obtener valor desencriptado si está encriptado
+        /** @var mixed $value */
         $value = $setting->is_encrypted
-            ? $settingsService->decryptValue($setting->value)
+            ? $settingsService->decryptValue((string) $setting->value)
             : $setting->value;
 
         // Convertir valor al tipo correcto

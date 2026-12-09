@@ -75,7 +75,7 @@ class ApiKeyService implements ApiKeyServiceInterface
      * Alta sin comprobar el límite (la rotación reemplaza una key: no debe bloquearse en el tope).
      *
      * @param  list<string>  $scopes
-     * @return array<string, mixed>
+     * @return array{api_key: ApiKey, key: string}
      */
     private function createKey(User $user, string $name, array $scopes, ?\DateTimeInterface $expiresAt, string $environment): array
     {
@@ -89,8 +89,11 @@ class ApiKeyService implements ApiKeyServiceInterface
         $this->assertScopesGrantable($user, $scopes);
 
         // Generar key completa con prefijo
+        /** @var string $prefix */
         $prefix = config('api-keys.prefixes.'.$environment) ?? config('api-keys.prefixes.live');
-        $randomKey = Str::random(config('api-keys.key_length', 64));
+        /** @var int $keyLength */
+        $keyLength = config('api-keys.key_length', 64);
+        $randomKey = Str::random($keyLength);
         $fullKey = $prefix.$randomKey;
 
         // Hash de la key completa
@@ -135,10 +138,12 @@ class ApiKeyService implements ApiKeyServiceInterface
 
         // Validar scopes si se proporcionan
         if (isset($data['scopes'])) {
-            $this->validateScopes($data['scopes']);
+            /** @var list<string> $newScopes */
+            $newScopes = $data['scopes'];
+            $this->validateScopes($newScopes);
 
             if ($apiKey->user !== null) {
-                $this->assertScopesGrantable($apiKey->user, $data['scopes']);
+                $this->assertScopesGrantable($apiKey->user, $newScopes);
             }
         }
 
@@ -199,6 +204,7 @@ class ApiKeyService implements ApiKeyServiceInterface
 
             // Tras el commit: si la transacción de fuera se deshace, las keys siguen vivas y la caché no debe vaciarse a medias
             // (sin transacción, afterCommit corre en el acto).
+            /** @var list<string> $claves */
             $claves = $keys->pluck('key')->all();
             DB::afterCommit(function () use ($claves, $userId): void {
                 foreach ($claves as $clave) {
@@ -343,7 +349,9 @@ class ApiKeyService implements ApiKeyServiceInterface
             return true;
         }
 
-        $tenant = ($tenantId = $apiKey->getAttribute('tenant_id')) !== null ? Tenant::query()->find((int) $tenantId) : null;
+        /** @var int|string|null $tenantId */
+        $tenantId = $apiKey->getAttribute('tenant_id');
+        $tenant = $tenantId !== null ? Tenant::query()->find((int) $tenantId) : null;
 
         if (! $tenant instanceof Tenant || ! $tenant->isActive() || ! $user->canEnterTenant($tenant)) {
             return false;
@@ -373,8 +381,11 @@ class ApiKeyService implements ApiKeyServiceInterface
 
     protected function validateKey(string $key): ?ApiKey
     {
+        /** @var string|null $testPrefix */
+        $testPrefix = config('api-keys.prefixes.test');
+
         // Una key de prueba no vale en producción
-        if (! $this->testKeysAllowed() && str_starts_with($key, (string) config('api-keys.prefixes.test'))) {
+        if (! $this->testKeysAllowed() && str_starts_with($key, (string) $testPrefix)) {
             return null;
         }
 
@@ -470,6 +481,7 @@ class ApiKeyService implements ApiKeyServiceInterface
      */
     protected function validateScopes(array $scopes): void
     {
+        /** @var list<string> $availableScopes */
         $availableScopes = config('api-keys.available_scopes', []);
 
         foreach ($scopes as $scope) {

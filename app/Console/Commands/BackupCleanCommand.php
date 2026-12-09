@@ -42,6 +42,7 @@ class BackupCleanCommand extends Command
         $this->info('Limpiando backups antiguos...');
 
         try {
+            /** @var array{deleted_local: int, deleted_remote: int, kept_daily: int, kept_weekly: int, kept_monthly: int} $stats */
             $stats = $backups->cleanOldBackups();
 
             $this->line('');

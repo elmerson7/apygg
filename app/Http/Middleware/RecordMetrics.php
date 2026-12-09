@@ -34,7 +34,9 @@ class RecordMetrics
             return;
         }
 
-        $started = (float) $request->attributes->get('metrics_started', microtime(true));
+        /** @var float|int|string $startedAt */
+        $startedAt = $request->attributes->get('metrics_started', microtime(true));
+        $started = (float) $startedAt;
 
         app(MetricsServiceInterface::class)->recordRequest(
             $request->getMethod(),

@@ -106,7 +106,7 @@ trait RespondsWithApi
      *
      * @param  array<string, mixed>  $extraMeta  Metadatos adicionales para `meta`.
      * @param  class-string<JsonResource>|false|null  $resource  Resource de los ítems (por defecto, `$this->resource`; `false` devuelve los ítems tal cual).
-     * @param  LengthAwarePaginator<int, mixed>  $paginator
+     * @param  LengthAwarePaginator<int, covariant mixed>  $paginator
      */
     protected function sendPaginated(LengthAwarePaginator $paginator, array $extraMeta = [], string|false|null $resource = null): JsonResponse
     {
@@ -142,7 +142,7 @@ trait RespondsWithApi
      *
      * @param  array<string, mixed>  $extraMeta  Metadatos adicionales para `meta`.
      * @param  class-string<JsonResource>|false|null  $resource  Igual que en `sendPaginated`.
-     * @param  CursorPaginator<int, mixed>  $paginator
+     * @param  CursorPaginator<int, covariant mixed>  $paginator
      */
     protected function sendCursorPaginated(CursorPaginator $paginator, array $extraMeta = [], string|false|null $resource = null): JsonResponse
     {
@@ -183,6 +183,6 @@ trait RespondsWithApi
      */
     protected function perPage(Request $request, int $default = 15, int $max = 100): int
     {
-        return min(max(1, (int) $request->input('per_page', $default)), $max);
+        return min(max(1, $request->integer('per_page', $default)), $max);
     }
 }

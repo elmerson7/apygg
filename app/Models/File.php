@@ -88,7 +88,9 @@ class File extends Model
 
         static::created(function (File $file): void {
             if ($file->scan_status === FileScanStatus::Pending) {
-                ScanFileJob::dispatch((int) $file->getKey());
+                /** @var int|string $fileId */
+                $fileId = $file->getKey();
+                ScanFileJob::dispatch((int) $fileId);
             }
         });
     }

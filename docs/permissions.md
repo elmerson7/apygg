@@ -55,6 +55,11 @@ Route::middleware(['auth:api'])->prefix('reports')->group(function () {
 - Si el middleware deniega, `bootstrap/app.php` renderiza la `UnauthorizedException` de
   Spatie con el formato RFC 7807 del proyecto (`type: forbidden`, `required_permissions`)
   y deja rastro en el log de seguridad.
+- **Orden de ejecución** (prioridad fijada en `bootstrap/app.php`): autenticación -> `tenancy.enabled` (404 si
+  multiempresa está apagada) -> `tenant` (fija el team de Spatie) -> `feature:` -> `permission:`/`role:` ->
+  binding de modelos. Así un usuario sin permiso recibe 403 aunque el id no exista (no se filtra qué ids existen).
+  Consecuencia: el permiso se evalúa antes que `verified`, los consentimientos legales y `api-key-scope`; quien no
+  tiene permiso ve `forbidden` y no `email_not_verified` ni el código de consentimiento (los tres siguen aplicándose).
 - Para reglas que dependen del recurso (¿es tuyo? ¿es admin?) usa una **policy** y
   `$this->authorize('update', $model)` en el controller; el middleware es solo la puerta de la ruta.
 

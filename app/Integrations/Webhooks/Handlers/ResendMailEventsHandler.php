@@ -25,10 +25,15 @@ class ResendMailEventsHandler implements InboundWebhookHandlerInterface
     public function handle(InboundWebhookReceipt $receipt): void
     {
         $payload = $receipt->payload;
-        $type = (string) ($payload['type'] ?? '');
-        $messageId = (string) data_get($payload, 'data.email_id', '');
+        /** @var scalar|null $rawType */
+        $rawType = $payload['type'] ?? '';
+        $type = (string) $rawType;
+        /** @var scalar|null $rawMessageId */
+        $rawMessageId = data_get($payload, 'data.email_id', '');
+        $messageId = (string) $rawMessageId;
 
         $log = MailLog::where('provider_message_id', $messageId)->first();
+        /** @var \DateTimeInterface|float|int|string|null $occurredAt */
         $occurredAt = data_get($payload, 'data.timestamp') ?? ($payload['created_at'] ?? null);
 
         $event = MailEvent::recordOnce([

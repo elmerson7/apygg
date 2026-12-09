@@ -30,11 +30,13 @@ class SearchController extends Controller
      */
     public function search(SearchRequest $request): JsonResponse
     {
+        /** @var string $query */
         $query = $request->input('q');
         $modelsToSearch = $request->getModelsToSearch();
+        /** @var array<string, array<string, mixed>> $filters */
         $filters = $request->input('filters', []);
         $perPage = $this->perPage($request, 20);
-        $page = max(1, (int) $request->input('page', 1));
+        $page = max(1, $request->integer('page', 1));
 
         $results = [];
 

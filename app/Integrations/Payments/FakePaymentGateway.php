@@ -219,7 +219,10 @@ class FakePaymentGateway implements PaymentGatewayInterface
      */
     public function charges(): array
     {
-        return array_map(fn (array $call) => $call['payload'], $this->calls('charge'));
+        /** @var list<ChargeRequest> $payloads */
+        $payloads = array_map(fn (array $call) => $call['payload'], $this->calls('charge'));
+
+        return $payloads;
     }
 
     private function failLookupIfNeeded(): void

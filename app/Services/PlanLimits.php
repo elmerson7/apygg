@@ -46,6 +46,7 @@ class PlanLimits implements PlanLimitsInterface
             return $state['overrides'][$key];
         }
 
+        /** @var int|string|null $value */
         $value = config("plans.plans.{$state['plan']}.limits.{$key}");
 
         return $value === null ? null : (int) $value;
@@ -61,7 +62,10 @@ class PlanLimits implements PlanLimitsInterface
 
         $gated = false;
 
-        foreach ((array) config('plans.plans', []) as $plan) {
+        /** @var array<array-key, array<string, mixed>> $plans */
+        $plans = (array) config('plans.plans', []);
+
+        foreach ($plans as $plan) {
             $features = (array) ($plan['features'] ?? []);
 
             if (in_array($feature, $features, true)) {
@@ -119,6 +123,7 @@ class PlanLimits implements PlanLimitsInterface
 
         foreach (array_keys((array) config('plans.limits', [])) as $key) {
             $overridden = array_key_exists($key, $state['overrides']);
+            /** @var int|string|null $planValue */
             $planValue = config("plans.plans.{$state['plan']}.limits.{$key}");
 
             $limits[$key] = [
@@ -128,11 +133,14 @@ class PlanLimits implements PlanLimitsInterface
             ];
         }
 
+        /** @var list<int|string> $planFeatures */
+        $planFeatures = (array) config("plans.plans.{$state['plan']}.features", []);
+
         return [
             'enabled' => $this->enabled(),
             'plan' => $state['plan'],
             'limits' => $limits,
-            'features' => array_values(array_map('strval', (array) config("plans.plans.{$state['plan']}.features", []))),
+            'features' => array_map('strval', $planFeatures),
         ];
     }
 
@@ -184,20 +192,28 @@ class PlanLimits implements PlanLimitsInterface
      */
     private function state(int $tenantId): array
     {
-        return $this->tenants->withoutTenant(fn () => CacheService::remember(
+        /** @var int|string|null $ttl */
+        $ttl = config('plans.cache_ttl', 60);
+        /** @var string|null $defaultPlan */
+        $defaultPlan = config('plans.default', 'free');
+
+        /** @var array{plan: string, overrides: array<string, int|null>} $state */
+        $state = $this->tenants->withoutTenant(fn () => CacheService::remember(
             $this->cacheKey($tenantId),
-            (int) config('plans.cache_ttl', 60),
-            function () use ($tenantId): array {
+            (int) $ttl,
+            function () use ($tenantId, $defaultPlan): array {
                 // La suscripción con derecho a uso (en prueba, activa o en gracia por impago) manda sobre `tenants.plan`,
                 // que queda como respaldo y para asignar planes a mano sin facturación (docs/billing.md).
                 $plan = $this->subscriptions->planCodeFor($tenantId) ?? Tenant::query()->whereKey($tenantId)->value('plan');
 
                 return [
-                    'plan' => is_string($plan) && config("plans.plans.{$plan}") !== null ? $plan : (string) config('plans.default', 'free'),
+                    'plan' => is_string($plan) && config("plans.plans.{$plan}") !== null ? $plan : (string) $defaultPlan,
                     'overrides' => TenantLimitOverride::query()->where('tenant_id', $tenantId)->pluck('value', 'key')->all(),
                 ];
             }
         ));
+
+        return $state;
     }
 
     /**

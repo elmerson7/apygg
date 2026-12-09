@@ -3,6 +3,7 @@
 namespace App\Services\Docs;
 
 use App\Contracts\DocsServiceInterface;
+use App\Helpers\Cfg;
 use App\Models\Docs\DocChunk;
 use App\Models\Docs\DocConversation;
 use App\Models\User;
@@ -47,7 +48,7 @@ class DocsService implements DocsServiceInterface
      */
     public function search(string $query, string $scope = 'general', ?int $limit = null): Collection
     {
-        $limit ??= (int) config('docs-assistant.retrieval.limit', 5);
+        $limit ??= Cfg::int('docs-assistant.retrieval.limit', 5);
         $query = trim($query);
 
         if ($query === '') {

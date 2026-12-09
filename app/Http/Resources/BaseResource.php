@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -58,7 +59,7 @@ abstract class BaseResource extends JsonResource
             $value = $this->whenLoaded($relation);
         }
 
-        return $this->when($this->resource && $this->resource->relationLoaded($relation), $value);
+        return $this->when($this->resource instanceof Model && $this->resource->relationLoaded($relation), $value);
     }
 
     /**

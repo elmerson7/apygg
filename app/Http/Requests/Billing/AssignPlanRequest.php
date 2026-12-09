@@ -24,6 +24,6 @@ class AssignPlanRequest extends BaseFormRequest
 
     public function billingInterval(): BillingInterval
     {
-        return BillingInterval::from((string) $this->validated('interval'));
+        return BillingInterval::from($this->string('interval')->toString());
     }
 }

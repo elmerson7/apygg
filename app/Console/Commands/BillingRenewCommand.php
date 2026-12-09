@@ -39,10 +39,13 @@ class BillingRenewCommand extends Command
             return self::FAILURE;
         }
 
-        $limit = $this->option('limit') !== null ? max(1, (int) $this->option('limit')) : (int) config('billing.renew_batch', 200);
+        /** @var int|string $renewBatch */
+        $renewBatch = config('billing.renew_batch', 200);
+        $limit = $this->option('limit') !== null ? max(1, (int) $this->option('limit')) : (int) $renewBatch;
 
         if ($this->option('subscription') !== null) {
             $id = (int) $this->option('subscription');
+            /** @var int|string|null $tenantId */
             $tenantId = TenantQuery::withoutTenant(fn () => DB::table('subscriptions')->where('id', $id)->value('tenant_id'), 'billing:renew de una suscripción');
             $due = $tenantId === null ? [] : [['id' => $id, 'tenant_id' => (int) $tenantId]];
         } else {
@@ -57,8 +60,12 @@ class BillingRenewCommand extends Command
         // a las demás. Se detiene al agotarlas o al llegar a `renew_max_batches` / `renew_max_seconds` (la siguiente
         // ejecución sigue, porque lo ya renovado deja de estar vencido).
         $started = microtime(true);
-        $maxBatches = max(1, (int) config('billing.renew_max_batches', 50));
-        $maxSeconds = max(1, (int) config('billing.renew_max_seconds', 600));
+        /** @var int|string $configBatches */
+        $configBatches = config('billing.renew_max_batches', 50);
+        /** @var int|string $configSeconds */
+        $configSeconds = config('billing.renew_max_seconds', 600);
+        $maxBatches = max(1, (int) $configBatches);
+        $maxSeconds = max(1, (int) $configSeconds);
         $cursor = 0;
         $batches = 0;
 

@@ -81,12 +81,17 @@ class MailAccountController extends Controller
      */
     public function test(SendTestMailRequest $request, MailAccount $mailAccount, MailServiceInterface $mail): JsonResponse
     {
+        /** @var string $recipient */
+        $recipient = $request->validated('email');
+        /** @var string $appName */
+        $appName = config('app.name');
+
         $sent = $mail->send(
-            to: $request->validated('email'),
-            subject: 'Correo de prueba — '.config('app.name'),
+            to: $recipient,
+            subject: 'Correo de prueba — '.$appName,
             view: 'emails.test',
             data: [
-                'app_name' => config('app.name'),
+                'app_name' => $appName,
                 'account_name' => $mailAccount->name,
                 'driver' => $mailAccount->getDriver(),
                 'sent_at' => now()->format('Y-m-d H:i:s'),

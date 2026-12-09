@@ -3,22 +3,32 @@
 use App\Enums\ErrorCode;
 use App\Exceptions\ApiException;
 use App\Helpers\ApiResponse;
+use App\Helpers\Cfg;
 use App\Http\Middleware\AdaptiveRateLimitingMiddleware;
+use App\Http\Middleware\AuthorizeMetrics;
 use App\Http\Middleware\CheckApiKeyScope;
-use App\Http\Middleware\CheckMaintenanceMode;
-use App\Http\Middleware\EnforceImpersonation;
 use App\Http\Middleware\CheckFeatureFlag;
+use App\Http\Middleware\CheckMaintenanceMode;
 use App\Http\Middleware\CompressionMiddleware;
 use App\Http\Middleware\CorsMiddleware;
+use App\Http\Middleware\EnforceImpersonation;
+use App\Http\Middleware\EnsureEmailVerified;
+use App\Http\Middleware\EnsureIdempotency;
+use App\Http\Middleware\EnsureLegalConsents;
+use App\Http\Middleware\EnsureMinimumAppVersion;
+use App\Http\Middleware\EnsureTenancyEnabled;
 use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\IpWhitelistMiddleware;
 use App\Http\Middleware\LogApiRequests;
+use App\Http\Middleware\MarkDeprecated;
 use App\Http\Middleware\OptionalAuthMiddleware;
 use App\Http\Middleware\RateLimitLoggerMiddleware;
-use App\Http\Middleware\SetApiLocale;
+use App\Http\Middleware\RecordMetrics;
 use App\Http\Middleware\ResolveClientIpMiddleware;
+use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\SecurityLoggerMiddleware;
+use App\Http\Middleware\SetApiLocale;
 use App\Http\Middleware\TraceIdMiddleware;
 use App\Providers\AuthServiceProvider;
 use App\Services\Logging\ApiLogger;
@@ -31,6 +41,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Response;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
@@ -79,7 +90,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SetApiLocale::class);
 
         // Métricas Prometheus (apagado por defecto; se anota en terminate(), sin sumar latencia). docs/metrics.md
-        $middleware->append(\App\Http\Middleware\RecordMetrics::class); // module:metrics
+        $middleware->append(RecordMetrics::class); // module:metrics
 
         // Middleware para API: todas las respuestas en JSON
         $middleware->api(prepend: [
@@ -93,11 +104,11 @@ return Application::configure(basePath: dirname(__DIR__))
             LogApiRequests::class, // Registrar requests/responses
             SecurityLoggerMiddleware::class, // Registrar eventos de seguridad y detectar patrones anómalos
             RateLimitLoggerMiddleware::class, // Registrar bloqueos por rate limiting y detectar abuso
-            \App\Http\Middleware\EnsureMinimumAppVersion::class, // 426 si la app es antigua (apagado por defecto: config/app-versions.php)
+            EnsureMinimumAppVersion::class, // 426 si la app es antigua (apagado por defecto: config/app-versions.php)
         ]);
 
         // Exige aceptar la versión vigente de los documentos legales obligatorios (apagado por defecto; docs/privacy.md).
-        $middleware->api(append: [\App\Http\Middleware\EnsureLegalConsents::class]); // module:privacy
+        $middleware->api(append: [EnsureLegalConsents::class]); // module:privacy
 
         // Proxies de confianza (X-Forwarded-*). TRUSTED_PROXIES: lista separada por
         // comas de IPs/CIDR, o '*' para confiar en cualquiera. Por defecto vacío:
@@ -112,6 +123,21 @@ return Application::configure(basePath: dirname(__DIR__))
             );
         }
 
+        // Los middlewares de permisos corren ANTES del route-model binding implícito (SubstituteBindings): sin esto,
+        // un usuario sin permiso recibe 404 con un id inexistente y 403 con uno existente (filtra qué ids existen).
+        // Las policies (`can:`/authorize) siguen después, con el modelo ya resuelto. Ver docs/permissions.md.
+        foreach ([PermissionMiddleware::class, RoleMiddleware::class, RoleOrPermissionMiddleware::class] as $permissionMiddleware) {
+            $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: $permissionMiddleware);
+        }
+        // Y siempre después de lo que decide si la ruta existe o en qué empresa se evalúa el permiso: con multiempresa
+        // apagada la ruta responde 404 (no 403); `tenant` fija el team de Spatie antes de comprobar permisos, y la
+        // feature flag se evalúa con el tenant ya resuelto (overrides por tenant y features del plan; apagada, 403
+        // `feature_disabled`). ResolveTenant no necesita el binding: acepta el identificador crudo de la ruta.
+        // Orden resultante: tenancy.enabled -> tenant -> feature -> permission/role -> bindings.
+        foreach ([EnsureTenancyEnabled::class, ResolveTenant::class, CheckFeatureFlag::class] as $contextMiddleware) {
+            $middleware->prependToPriorityList(before: PermissionMiddleware::class, prepend: $contextMiddleware);
+        }
+
         // Registrar middleware con alias para uso en rutas
         $middleware->alias([
             // RBAC: middlewares de spatie/laravel-permission. Se declara siempre el permiso/rol
@@ -123,17 +149,17 @@ return Application::configure(basePath: dirname(__DIR__))
             // (config/auth.php, registrado en AuthServiceProvider con Auth::viaRequest).
             'api-key-scope' => CheckApiKeyScope::class,
             'ip.whitelist' => IpWhitelistMiddleware::class,
-            'metrics.auth' => \App\Http\Middleware\AuthorizeMetrics::class, // module:metrics
+            'metrics.auth' => AuthorizeMetrics::class, // module:metrics
             'feature' => CheckFeatureFlag::class,
             'auth.optional' => OptionalAuthMiddleware::class,
-            'tenant' => \App\Http\Middleware\ResolveTenant::class,
-            'idempotent' => \App\Http\Middleware\EnsureIdempotency::class,
-            'tenancy.enabled' => \App\Http\Middleware\EnsureTenancyEnabled::class,
+            'tenant' => ResolveTenant::class,
+            'idempotent' => EnsureIdempotency::class,
+            'tenancy.enabled' => EnsureTenancyEnabled::class,
             // Correo verificado (403 `email_not_verified`) y versión mínima de app (426); ver docs/sessions-and-2fa.md
-            'verified' => \App\Http\Middleware\EnsureEmailVerified::class,
-            'app-version' => \App\Http\Middleware\EnsureMinimumAppVersion::class,
+            'verified' => EnsureEmailVerified::class,
+            'app-version' => EnsureMinimumAppVersion::class,
             // Ruta deprecada: cabeceras `Deprecation`, `Sunset` y `Link` (docs/api-routes-conventions.md)
-            'deprecated' => \App\Http\Middleware\MarkDeprecated::class,
+            'deprecated' => MarkDeprecated::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -148,7 +174,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 return false;
             }
 
-            $path = trim((string) config('backoffice.path', 'backoffice'), '/');
+            $path = trim(Cfg::string('backoffice.path', 'backoffice'), '/');
 
             return $request->is($path, $path.'/*', 'livewire*');
         };

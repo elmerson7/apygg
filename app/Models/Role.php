@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Helpers\Cfg;
 use App\Support\Tenancy\PermissionTeams;
 use App\Support\Tenancy\PermissionTeamsSchema;
 use App\Support\Tenancy\TenantContext;
@@ -56,7 +57,7 @@ class Role extends SpatieRole
      */
     public static function create(array $attributes = [])
     {
-        $teamKey = (string) config('permission.column_names.team_foreign_key', 'tenant_id');
+        $teamKey = Cfg::string('permission.column_names.team_foreign_key', 'tenant_id');
 
         if (PermissionTeams::enabled()
             && ! array_key_exists($teamKey, $attributes)
@@ -83,7 +84,7 @@ class Role extends SpatieRole
             return $query;
         }
 
-        $column = $query->getModel()->qualifyColumn((string) config('permission.column_names.team_foreign_key', 'tenant_id'));
+        $column = $query->getModel()->qualifyColumn(Cfg::string('permission.column_names.team_foreign_key', 'tenant_id'));
 
         return $query->where(fn (Builder $q) => $q->whereNull($column)->orWhere($column, $tenantId));
     }
@@ -100,7 +101,8 @@ class Role extends SpatieRole
             return false;
         }
 
-        $owner = $this->getAttribute((string) config('permission.column_names.team_foreign_key', 'tenant_id'));
+        /** @var int|string|null $owner */
+        $owner = $this->getAttribute(Cfg::string('permission.column_names.team_foreign_key', 'tenant_id'));
 
         return $owner === null || (int) $owner !== $tenantId;
     }

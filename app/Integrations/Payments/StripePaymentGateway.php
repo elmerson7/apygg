@@ -77,6 +77,7 @@ class StripePaymentGateway implements PaymentGatewayInterface
 
         $method = $this->post("/payment_methods/{$token}/attach", ['customer' => $customerId]);
 
+        /** @var array{brand?: scalar, last4?: scalar} $card */
         $card = is_array($method['card'] ?? null) ? $method['card'] : [];
 
         return new GatewayPaymentMethod($this->string($method, 'id'), isset($card['brand']) ? (string) $card['brand'] : null, isset($card['last4']) ? (string) $card['last4'] : null);
@@ -116,6 +117,7 @@ class StripePaymentGateway implements PaymentGatewayInterface
             $body['metadata'] = ['reason' => $request->reason];
         }
 
+        /** @var array{id?: mixed, status?: scalar|null} $refund */
         $refund = $this->post('/refunds', $body, $request->idempotencyKey);
         $status = (string) ($refund['status'] ?? '');
 
@@ -204,11 +206,13 @@ class StripePaymentGateway implements PaymentGatewayInterface
      */
     public static function fromPaymentIntent(array $pi): ChargeResult
     {
+        /** @var array{id?: mixed, status?: scalar|null, customer?: mixed, amount?: scalar, currency?: scalar|null, client_secret?: scalar|null, metadata?: mixed, last_payment_error?: mixed} $pi */
         $id = isset($pi['id']) && is_string($pi['id']) && $pi['id'] !== '' ? $pi['id'] : throw new InvalidOutputError('Stripe devolvió un PaymentIntent sin id', self::SERVICE);
         $status = (string) ($pi['status'] ?? '');
         /** @var array<string, string> $metadata */
         $metadata = array_map('strval', array_filter(is_array($pi['metadata'] ?? null) ? $pi['metadata'] : [], 'is_scalar'));
 
+        /** @var array{customerId?: string|null, amountMinor?: int|null, currency?: string|null, idempotencyKey?: string|null, metadata?: array<string, string>} $extras */
         $extras = [
             'customerId' => isset($pi['customer']) && is_string($pi['customer']) ? $pi['customer'] : null,
             'amountMinor' => isset($pi['amount'], $pi['currency']) ? self::fromStripeAmount((int) $pi['amount'], (string) $pi['currency']) : null,
@@ -229,10 +233,11 @@ class StripePaymentGateway implements PaymentGatewayInterface
 
     /**
      * @param  array<string, mixed>  $error  `error` de Stripe o `last_payment_error` de un PaymentIntent
-     * @param  array<string, mixed>  $extras
+     * @param  array{customerId?: string|null, amountMinor?: int|null, currency?: string|null, idempotencyKey?: string|null, metadata?: array<string, string>}  $extras
      */
     private static function failed(string $id, array $error, array $extras): ChargeResult
     {
+        /** @var array{decline_code?: scalar, code?: scalar, message?: scalar} $error */
         $code = (string) ($error['decline_code'] ?? $error['code'] ?? 'payment_failed');
 
         return new ChargeResult(false, $id, $code, isset($error['message']) ? (string) $error['message'] : 'Cobro rechazado por la pasarela', ...$extras);
@@ -254,11 +259,13 @@ class StripePaymentGateway implements PaymentGatewayInterface
         }
 
         $body = $this->get('/payment_intents', $query);
+        /** @var array<int|string, mixed> $data */
         $data = is_array($body['data'] ?? null) ? $body['data'] : [];
         $items = [];
 
         foreach ($data as $pi) {
             if (is_array($pi)) {
+                /** @var array<string, mixed> $pi */
                 try {
                     $items[] = self::fromPaymentIntent($pi);
                 } catch (InvalidOutputError) {
@@ -267,6 +274,7 @@ class StripePaymentGateway implements PaymentGatewayInterface
             }
         }
 
+        /** @var array{id?: scalar}|false|null $last */
         $last = $data === [] ? null : end($data);
         $next = ($body['has_more'] ?? false) === true && is_array($last) && isset($last['id']) ? (string) $last['id'] : null;
 
@@ -293,7 +301,9 @@ class StripePaymentGateway implements PaymentGatewayInterface
     /** Prefijo de la instalación para las claves de idempotencia (`services.stripe.key_prefix`); vacío = ninguno. */
     private function keyPrefix(): string
     {
-        $prefix = (string) ($this->config['key_prefix'] ?? '');
+        /** @var scalar|null $rawPrefix */
+        $rawPrefix = $this->config['key_prefix'] ?? '';
+        $prefix = (string) $rawPrefix;
 
         return $prefix === '' ? '' : $prefix.'-';
     }
@@ -324,7 +334,12 @@ class StripePaymentGateway implements PaymentGatewayInterface
         if ($response->successful()) {
             $json = $response->json();
 
-            return is_array($json) ? $json : throw new InvalidOutputError('Stripe devolvió un cuerpo que no es JSON', self::SERVICE);
+            if (! is_array($json)) {
+                throw new InvalidOutputError('Stripe devolvió un cuerpo que no es JSON', self::SERVICE);
+            }
+
+            /** @var array<string, mixed> $json */
+            return $json;
         }
 
         $error = $this->errorFor($response);
@@ -341,10 +356,12 @@ class StripePaymentGateway implements PaymentGatewayInterface
     {
         $status = $response->status();
         $error = $response->json('error');
+        /** @var array{type?: scalar|null, code?: scalar|null, payment_intent?: mixed, decline_code?: scalar, message?: scalar} $error */
         $error = is_array($error) ? $error : [];
         $type = (string) ($error['type'] ?? '');
 
         if ($status === 402 && $type === 'card_error') {
+            /** @var array{id?: scalar, customer?: mixed, amount?: scalar, currency?: scalar|null, metadata?: mixed} $pi */
             $pi = is_array($error['payment_intent'] ?? null) ? $error['payment_intent'] : [];
             $extras = [];
 
@@ -400,7 +417,10 @@ class StripePaymentGateway implements PaymentGatewayInterface
 
     private function url(string $path): string
     {
-        return rtrim((string) ($this->config['api_base'] ?? 'https://api.stripe.com/v1'), '/').$path;
+        /** @var scalar $base */
+        $base = $this->config['api_base'] ?? 'https://api.stripe.com/v1';
+
+        return rtrim((string) $base, '/').$path;
     }
 
     /**

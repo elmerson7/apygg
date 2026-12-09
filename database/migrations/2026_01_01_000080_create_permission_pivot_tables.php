@@ -15,7 +15,9 @@ return new class extends Migration
     public function up(): void
     {
         $teams = (bool) config('permission.teams');
+        /** @var array<string, string> $tableNames */
         $tableNames = config('permission.table_names');
+        /** @var array{team_foreign_key: string, role_pivot_key?: string, permission_pivot_key?: string, model_morph_key: string} $columnNames */
         $columnNames = config('permission.column_names');
         $teamKey = $columnNames['team_foreign_key'];
         $pivotRole = $columnNames['role_pivot_key'] ?? 'role_id';
@@ -71,6 +73,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        /** @var array{role_has_permissions: string, model_has_roles: string, model_has_permissions: string} $tableNames */
         $tableNames = config('permission.table_names');
 
         Schema::dropIfExists($tableNames['role_has_permissions']);

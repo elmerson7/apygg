@@ -20,7 +20,7 @@ class HealthStatusWidget extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        /** @var array{status?: string, services?: array<string, array<string, mixed>>} $health */
+        /** @var array{status?: string, services?: array<string, array{status?: string, latency_ms?: int|float|string, message?: string|null}>} $health */
         $health = app(HealthController::class)->detailed()->getData(true);
 
         $stats = [

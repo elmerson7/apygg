@@ -25,16 +25,26 @@ class UniquePhone implements ValidationRule
             return;
         }
 
-        $normalized = preg_replace('/[\s().-]+/', '', trim($value)) ?? $value;
-
-        $taken = UserProfile::query()
-            ->whereRaw("regexp_replace(phone, '[\\s().-]+', '', 'g') = ?", [$normalized])
-            ->whereHas('user') // excluye usuarios con soft delete
-            ->when($this->ignoreUserId !== null, fn ($q) => $q->where('user_id', '!=', $this->ignoreUserId))
-            ->exists();
-
-        if ($taken) {
-            $fail('El teléfono ya está en uso');
+        if (self::isTaken($value, $this->ignoreUserId)) {
+            $fail(self::MESSAGE);
         }
+    }
+
+    public const MESSAGE = 'El teléfono ya está en uso';
+
+    /** Teléfono sin espacios, paréntesis ni guiones (la forma en que se compara). */
+    public static function normalize(string $phone): string
+    {
+        return preg_replace('/[\s().-]+/', '', trim($phone)) ?? $phone;
+    }
+
+    /** ¿Lo usa otro usuario vivo? */
+    public static function isTaken(string $phone, int|string|null $ignoreUserId = null): bool
+    {
+        return UserProfile::query()
+            ->whereRaw("regexp_replace(phone, '[\\s().-]+', '', 'g') = ?", [self::normalize($phone)])
+            ->whereHas('user') // excluye usuarios con soft delete
+            ->when($ignoreUserId !== null, fn ($q) => $q->where('user_id', '!=', $ignoreUserId))
+            ->exists();
     }
 }

@@ -1,9 +1,12 @@
 <?php
 
+use App\Contracts\UserServiceInterface;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 uses(RefreshDatabase::class);
@@ -161,6 +164,33 @@ test('el telefono de un usuario borrado queda libre', function () {
     $user = User::factory()->create();
 
     $this->withHeaders(cabeceraPerfil($user))->putJson('/user/profile', ['phone' => '+34600000003'])->assertOk();
+});
+
+test('el servicio recomprueba el telefono dentro de la transaccion con un lock y rechaza el duplicado (carrera)', function () {
+    $otro = User::factory()->create();
+    $otro->profile()->create(['phone' => '+34 600 000 004']);
+    $user = User::factory()->create();
+    $consultas = [];
+    DB::listen(function ($q) use (&$consultas) {
+        $consultas[] = $q->sql;
+    });
+
+    // Sin pasar por el Form Request (como lo haría la segunda petición que ya validó antes de que la primera guardara).
+    expect(fn () => app(UserServiceInterface::class)->updateProfile($user, ['phone' => '+34600000004']))
+        ->toThrow(ValidationException::class, 'El teléfono ya está en uso');
+
+    expect($user->fresh()->profile?->phone)->toBeNull()
+        ->and(collect($consultas)->contains(fn ($sql) => str_contains($sql, 'pg_advisory_xact_lock')))->toBeTrue();
+});
+
+test('el servicio guarda un telefono libre y el propio telefono no choca consigo mismo', function () {
+    $user = User::factory()->create();
+    $servicio = app(UserServiceInterface::class);
+
+    $servicio->updateProfile($user, ['phone' => '+34 600 000 005']);
+    $servicio->updateProfile($user->fresh(), ['phone' => '+34600000005']);
+
+    expect($user->fresh()->profile?->phone)->toBe('+34600000005');
 });
 
 test('editar el perfil rechaza un username con arroba', function () {

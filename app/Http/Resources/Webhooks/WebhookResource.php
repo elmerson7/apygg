@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Webhooks;
 
+use App\Models\User;
 use App\Models\Webhook;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -22,6 +23,7 @@ class WebhookResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        /** @var Webhook $webhook */
         $webhook = $this->resource;
 
         return [
@@ -44,10 +46,13 @@ class WebhookResource extends JsonResource
 
             // Relaciones opcionales
             'user' => $this->whenLoaded('user', function () use ($webhook) {
+                /** @var User $user whenLoaded no ejecuta el cierre si la relación es null */
+                $user = $webhook->user;
+
                 return [
-                    'id' => $webhook->user->id,
-                    'name' => $webhook->user->name,
-                    'email' => $webhook->user->email,
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
                 ];
             }),
 

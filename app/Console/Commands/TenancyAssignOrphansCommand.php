@@ -49,7 +49,10 @@ class TenancyAssignOrphansCommand extends Command
             ->where('tenant_id', $tenant->getKey())
             ->where('status', TenantMembershipStatus::Active->value)
             ->pluck('user_id')
-            ->map(fn ($id) => (int) $id)
+            ->map(function ($id): int {
+                /** @var int|string $id */
+                return (int) $id;
+            })
             ->all();
 
         if ($this->option('user') !== null) {

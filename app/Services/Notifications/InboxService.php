@@ -14,8 +14,8 @@ class InboxService implements InboxServiceInterface
     public function paginate(User $user, array $filters = [], ?int $perPage = null): LengthAwarePaginator
     {
         $perPage = min(
-            max(1, $perPage ?? (int) config('notifications.inbox.per_page', 20)),
-            (int) config('notifications.inbox.max_per_page', 100),
+            max(1, $perPage ?? $this->configInt('notifications.inbox.per_page', 20)),
+            $this->configInt('notifications.inbox.max_per_page', 100),
         );
 
         return $this->mine($user)
@@ -54,10 +54,13 @@ class InboxService implements InboxServiceInterface
 
     public function purgeRead(int $days): int
     {
-        return TenantQuery::withoutTenant(
+        /** @var int $purged */
+        $purged = TenantQuery::withoutTenant(
             fn () => InboxNotification::query()->withTrashed()->where(fn ($q) => $q->whereNotNull('deleted_at')->orWhere(fn ($q) => $q->whereNotNull('read_at')))->where('updated_at', '<', now()->subDays($days))->forceDelete(),
             'retención de la bandeja de notificaciones',
         );
+
+        return $purged;
     }
 
     /**
@@ -66,5 +69,13 @@ class InboxService implements InboxServiceInterface
     private function mine(User $user): Builder
     {
         return InboxNotification::query()->where('user_id', $user->getKey());
+    }
+
+    private function configInt(string $key, int $default = 0): int
+    {
+        /** @var int|string|null $value */
+        $value = config($key, $default);
+
+        return (int) $value;
     }
 }

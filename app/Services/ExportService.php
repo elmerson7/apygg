@@ -7,6 +7,7 @@ use App\Contracts\FileServiceInterface;
 use App\Contracts\NotificationServiceInterface;
 use App\Exceptions\ExportImport\ExportImportException;
 use App\Exports\Exporter;
+use App\Helpers\Cfg;
 use App\Jobs\ExportJob;
 use App\Models\DataExport;
 use App\Models\User;
@@ -15,9 +16,11 @@ use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantRoles;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -77,7 +80,7 @@ class ExportService implements ExportServiceInterface
             'status' => DataExport::STATUS_PENDING,
         ]);
 
-        ExportJob::dispatch((int) $export->getKey());
+        ExportJob::dispatch($export->id);
 
         return $export;
     }
@@ -104,7 +107,10 @@ class ExportService implements ExportServiceInterface
             $rows = 0;
             $query = $exporter->query($export->filters ?? [], $export->tenant_id);
 
-            foreach ($query->lazyById((int) config('export.chunk_size', 1000), $exporter->idColumn(), $exporter->idAlias()) as $model) {
+            /** @var LazyCollection<int, Model> $models */
+            $models = $query->lazyById(Cfg::int('export.chunk_size', 1000), $exporter->idColumn(), $exporter->idAlias());
+
+            foreach ($models as $model) {
                 $writer->write($exporter->row($model));
                 $rows++;
             }
@@ -129,7 +135,7 @@ class ExportService implements ExportServiceInterface
                 'filename' => $exporter->key().'-'.now()->format('Ymd-His').'.'.$export->format,
                 'size' => $stored['size'],
                 'completed_at' => now(),
-                'expires_at' => now()->addDays((int) config('export.retention_days', 7)),
+                'expires_at' => now()->addDays(Cfg::int('export.retention_days', 7)),
                 'error' => null,
             ])->save();
 
@@ -147,14 +153,14 @@ class ExportService implements ExportServiceInterface
     public function paginateFor(User $user, int $perPage): LengthAwarePaginator
     {
         return DataExport::query()
-            ->visibleTo((int) $user->getKey(), $this->tenantId())
+            ->visibleTo($user->id, $this->tenantId())
             ->orderByDesc('id')
             ->paginate($perPage);
     }
 
     public function findFor(User $user, int $id): DataExport
     {
-        return DataExport::query()->visibleTo((int) $user->getKey(), $this->tenantId())->findOrFail($id);
+        return DataExport::query()->visibleTo($user->id, $this->tenantId())->findOrFail($id);
     }
 
     public function temporaryUrl(DataExport $export): ?string
@@ -163,7 +169,7 @@ class ExportService implements ExportServiceInterface
             return null;
         }
 
-        return $this->files->getTemporaryUrl($export->path, $export->disk, (int) config('export.url_minutes', 30));
+        return $this->files->getTemporaryUrl($export->path, $export->disk, Cfg::int('export.url_minutes', 30));
     }
 
     public function download(DataExport $export): StreamedResponse
@@ -186,7 +192,7 @@ class ExportService implements ExportServiceInterface
 
     public function failStuck(): int
     {
-        $limit = now()->subMinutes((int) config('export.stuck_minutes', 60));
+        $limit = now()->subMinutes(Cfg::int('export.stuck_minutes', 60));
 
         return DataExport::query()
             ->where('status', DataExport::STATUS_PROCESSING)
@@ -235,7 +241,7 @@ class ExportService implements ExportServiceInterface
 
         try {
             app(NotificationServiceInterface::class)->notify($user, 'export_ready', [
-                'export_id' => $export->getKey(),
+                'export_id' => $export->id,
                 'action_url' => $this->temporaryUrl($export),
             ]);
         } catch (Throwable $e) {

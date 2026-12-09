@@ -35,6 +35,7 @@ final class ModuleRegistry
                 throw new InvalidArgumentException("El manifiesto modules/{$name}.php debe devolver un array");
             }
 
+            /** @var array<string, mixed> $data */
             $modules[$name] = Module::fromArray($name, $data);
         }
 
@@ -135,6 +136,7 @@ final class ModuleRegistry
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($absolute, \FilesystemIterator::SKIP_DOTS));
 
             foreach ($iterator as $file) {
+                /** @var \SplFileInfo $file */
                 if ($file->isFile()) {
                     $files[] = $this->relative($file->getPathname());
                 }

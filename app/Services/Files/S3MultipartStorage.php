@@ -3,6 +3,7 @@
 namespace App\Services\Files;
 
 use App\Contracts\MultipartStorageInterface;
+use App\Helpers\Cfg;
 use Aws\Exception\AwsException;
 use Aws\S3\S3Client;
 use Illuminate\Filesystem\AwsS3V3Adapter;
@@ -27,7 +28,10 @@ class S3MultipartStorage implements MultipartStorageInterface
             'ContentType' => $mimeType,
         ]);
 
-        return (string) $result['UploadId'];
+        /** @var string $uploadId */
+        $uploadId = $result['UploadId'];
+
+        return (string) $uploadId;
     }
 
     public function presignPart(string $disk, string $path, string $uploadId, int $partNumber, \DateTimeInterface $expiresAt): array
@@ -59,11 +63,16 @@ class S3MultipartStorage implements MultipartStorageInterface
                     'MaxParts' => 1000,
                 ]);
 
-                foreach ((array) ($page['Parts'] ?? []) as $part) {
+                /** @var list<array{PartNumber: int|string, ETag: string, Size: int|string}> $pageParts */
+                $pageParts = (array) ($page['Parts'] ?? []);
+
+                foreach ($pageParts as $part) {
                     $parts[(int) $part['PartNumber']] = ['etag' => (string) $part['ETag'], 'size' => (int) $part['Size']];
                 }
 
-                $marker = (int) ($page['NextPartNumberMarker'] ?? 0);
+                /** @var int|string $nextMarker */
+                $nextMarker = $page['NextPartNumberMarker'] ?? 0;
+                $marker = (int) $nextMarker;
             } while (! empty($page['IsTruncated']));
         } catch (AwsException $e) {
             if ($e->getAwsErrorCode() === 'NoSuchUpload') {
@@ -119,13 +128,13 @@ class S3MultipartStorage implements MultipartStorageInterface
 
     private function bucket(string $disk): string
     {
-        return (string) config("filesystems.disks.{$disk}.bucket");
+        return Cfg::string("filesystems.disks.{$disk}.bucket");
     }
 
     /** Clave real en el bucket: respeta el `root` opcional del disco (Flysystem lo antepone). */
     private function key(string $disk, string $path): string
     {
-        $root = trim((string) config("filesystems.disks.{$disk}.root", ''), '/');
+        $root = trim(Cfg::string("filesystems.disks.{$disk}.root", ''), '/');
 
         return ($root !== '' ? $root.'/' : '').ltrim($path, '/');
     }

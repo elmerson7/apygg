@@ -123,7 +123,7 @@ class Sequence implements SequenceInterface
      */
     private function definition(string $name, array $override): array
     {
-        /** @var array<string, mixed> $merged */
+        /** @var array<string, scalar|null> $merged */
         $merged = array_merge(
             (array) config('sequences.defaults', []),
             (array) config("sequences.definitions.{$name}", []),

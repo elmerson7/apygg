@@ -40,7 +40,9 @@ class AuthSecurityServiceProvider extends ServiceProvider
                 $app['events']
             );
 
-            $guard->setTTL(Arr::get($config, 'ttl', $app['config']->get('jwt.ttl')));
+            /** @var int|null $ttl */
+            $ttl = Arr::get($config, 'ttl', $app['config']->get('jwt.ttl'));
+            $guard->setTTL($ttl);
 
             $app->refresh('request', $guard, 'setRequest');
 

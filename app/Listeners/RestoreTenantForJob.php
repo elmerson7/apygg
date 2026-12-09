@@ -39,6 +39,7 @@ class RestoreTenantForJob
         }
 
         // Se lee ANTES de limpiar: clear() también borra la clave del Context hidratado.
+        /** @var int|string|null $id */
         $id = Context::getHidden(TenantContext::CONTEXT_KEY);
 
         $context->clear();
@@ -52,7 +53,10 @@ class RestoreTenantForJob
 
         // Un tenant suspendido o pendiente no consume cola: el job falla (queda en failed_jobs, reencolable).
         if (! $tenant->isActive()) {
-            throw new TenantInactiveForJob((int) $tenant->getKey(), $tenant->status->value);
+            /** @var int $tenantKey */
+            $tenantKey = $tenant->getKey();
+
+            throw new TenantInactiveForJob($tenantKey, $tenant->status->value);
         }
 
         $context->set($tenant);

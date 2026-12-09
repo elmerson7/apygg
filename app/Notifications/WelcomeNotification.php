@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Contracts\Mail\HasMailTemplate;
+use App\Helpers\Cfg;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -26,7 +27,9 @@ class WelcomeNotification extends Notification implements HasMailTemplate, Shoul
      */
     public function __construct()
     {
-        $this->onQueue(config('mail-system.queue', 'default'));
+        /** @var string|null $queue */
+        $queue = config('mail-system.queue', 'default');
+        $this->onQueue($queue);
     }
 
     /**
@@ -44,7 +47,7 @@ class WelcomeNotification extends Notification implements HasMailTemplate, Shoul
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $app = (string) config('app.name');
+        $app = Cfg::string('app.name');
 
         return (new MailMessage)
             ->subject(__('messages.mail.welcome.subject', ['app' => $app]))

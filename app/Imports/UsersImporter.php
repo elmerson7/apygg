@@ -49,11 +49,12 @@ class UsersImporter extends Importer
 
     public function process(array $rows, ?int $tenantId): array
     {
+        /** @var list<array{row: int, data: array{email: string, name: string, username?: string|null}}> $rows */
         $emails = array_map(fn (array $r) => mb_strtolower((string) $r['data']['email']), $rows);
         $existing = array_flip(User::withTrashed()
             ->whereIn(DB::raw('lower(email)'), $emails)
             ->pluck('email')
-            ->map(fn ($e) => mb_strtolower((string) $e))
+            ->map(fn (mixed $e) => mb_strtolower(is_string($e) ? $e : ''))
             ->all());
 
         $created = 0;

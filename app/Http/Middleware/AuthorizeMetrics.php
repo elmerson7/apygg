@@ -23,8 +23,12 @@ class AuthorizeMetrics
             return ApiResponse::notFound();
         }
 
-        $token = (string) config('metrics.token', '');
-        $ips = (array) config('metrics.allowed_ips', []);
+        /** @var string|null $rawToken */
+        $rawToken = config('metrics.token', '');
+        $token = (string) $rawToken;
+        /** @var array<int, string>|string|null $rawIps */
+        $rawIps = config('metrics.allowed_ips', []);
+        $ips = (array) $rawIps;
 
         if ($token === '' && $ips === []) {
             return ApiResponse::error('Métricas sin credenciales configuradas.', 403, code: ErrorCode::Forbidden);

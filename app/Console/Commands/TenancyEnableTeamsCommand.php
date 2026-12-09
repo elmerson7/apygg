@@ -67,7 +67,7 @@ class TenancyEnableTeamsCommand extends Command
                 return self::FAILURE;
             }
 
-            $assignTo = (int) $tenant->getKey();
+            $assignTo = $tenant->id;
         }
 
         PermissionTeamsSchema::up($assignTo);

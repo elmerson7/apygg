@@ -96,7 +96,9 @@ class ApiLogger
                 if (is_string($content) && $content !== '') {
                     $json = json_decode($content, true);
                     if (json_last_error() === JSON_ERROR_NONE) {
-                        $responseData['body'] = self::sanitizeBody($json);
+                        /** @var array<string, mixed>|null $body */
+                        $body = is_array($json) ? $json : null;
+                        $responseData['body'] = self::sanitizeBody($body);
                     }
                 }
             }
@@ -146,7 +148,10 @@ class ApiLogger
         }
 
         // Verificar si el path contiene alguno de los paths excluidos
-        foreach ([...self::EXCLUDED_PATHS, ...(array) config('logging.api.excluded_paths', [])] as $excludedPath) {
+        /** @var list<string> $configuredPaths */
+        $configuredPaths = (array) config('logging.api.excluded_paths', []);
+
+        foreach ([...self::EXCLUDED_PATHS, ...$configuredPaths] as $excludedPath) {
             if (Str::contains($normalizedPath, $excludedPath)) {
                 return true;
             }
@@ -163,7 +168,10 @@ class ApiLogger
      */
     protected static function sanitizeQuery(array $query): array
     {
-        return Redactor::redact($query);
+        /** @var array<string, mixed> $redacted */
+        $redacted = Redactor::redact($query);
+
+        return $redacted;
     }
 
     /**
@@ -174,7 +182,10 @@ class ApiLogger
      */
     protected static function sanitizeBody(?array $body): ?array
     {
-        return $body === null ? null : Redactor::redact($body);
+        /** @var array<string, mixed>|null $redacted */
+        $redacted = $body === null ? null : Redactor::redact($body);
+
+        return $redacted;
     }
 
     /**
@@ -186,10 +197,12 @@ class ApiLogger
     protected static function sanitizeHeaders(array $headers): array
     {
         $sanitized = [];
+        /** @var list<string> $configuredHeaders */
+        $configuredHeaders = (array) config('logging.api.excluded_headers', []);
 
         foreach ($headers as $key => $value) {
             $lowerKey = strtolower($key);
-            if (Redactor::isSensitiveKey($lowerKey) || in_array($lowerKey, [...self::EXCLUDED_HEADERS, ...array_map('strtolower', (array) config('logging.api.excluded_headers', []))])) {
+            if (Redactor::isSensitiveKey($lowerKey) || in_array($lowerKey, [...self::EXCLUDED_HEADERS, ...array_map('strtolower', $configuredHeaders)])) {
                 $sanitized[$key] = '[REDACTED]';
             } else {
                 $sanitized[$key] = Redactor::redact(is_array($value) ? $value[0] ?? $value : $value);

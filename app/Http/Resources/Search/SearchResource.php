@@ -20,11 +20,14 @@ class SearchResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        /** @var array{query?: string, total_results?: int, results?: array<string, mixed>, meta?: array<string, mixed>} $payload */
+        $payload = $this->resource;
+
         return [
-            'query' => $this->resource['query'] ?? '',
-            'total_results' => $this->resource['total_results'] ?? 0,
-            'results' => $this->resource['results'] ?? [],
-            'meta' => $this->resource['meta'] ?? [],
+            'query' => $payload['query'] ?? '',
+            'total_results' => $payload['total_results'] ?? 0,
+            'results' => $payload['results'] ?? [],
+            'meta' => $payload['meta'] ?? [],
         ];
     }
 
@@ -41,6 +44,7 @@ class SearchResource extends JsonResource
     ): self {
         $totalResults = 0;
         foreach ($results as $modelResults) {
+            /** @var array{total?: int} $modelResults */
             $totalResults += $modelResults['total'] ?? 0;
         }
 

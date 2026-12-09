@@ -26,7 +26,9 @@ class TestSentryController extends Controller
      */
     public function testLogs(Request $request)
     {
+        /** @var string $level */
         $level = $request->input('level', 'error');
+        /** @var string $message */
         $message = $request->input('message', 'Test message from Sentry test endpoint');
 
         $results = [];

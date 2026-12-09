@@ -2,6 +2,7 @@
 
 namespace App\Integrations;
 
+use App\Helpers\Cfg;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Integrations\Exceptions\RateLimitedError;
 use Closure;
@@ -32,10 +33,10 @@ class RetryPolicy
     public static function fromConfig(?Closure $sleeper = null): self
     {
         return new self(
-            max(1, (int) config('integrations.defaults.retry.max_attempts', 3)),
-            (int) config('integrations.defaults.retry.base_delay_ms', 200),
-            (int) config('integrations.defaults.retry.max_delay_ms', 5000),
-            (int) config('integrations.defaults.retry.max_retry_after_ms', 30000),
+            max(1, Cfg::int('integrations.defaults.retry.max_attempts', 3)),
+            Cfg::int('integrations.defaults.retry.base_delay_ms', 200),
+            Cfg::int('integrations.defaults.retry.max_delay_ms', 5000),
+            Cfg::int('integrations.defaults.retry.max_retry_after_ms', 30000),
             $sleeper,
         );
     }

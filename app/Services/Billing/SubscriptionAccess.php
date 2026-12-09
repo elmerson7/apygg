@@ -6,6 +6,7 @@ use App\Contracts\SubscriptionAccessInterface;
 use App\Enums\InvoiceStatus;
 use App\Enums\SubscriptionStatus;
 use App\Exceptions\SubscriptionBlockedException;
+use App\Helpers\Cfg;
 use App\Models\Invoice;
 use App\Models\Subscription;
 use App\Models\Tenant;
@@ -70,7 +71,7 @@ class SubscriptionAccess implements SubscriptionAccessInterface
             return null;
         }
 
-        $state = $this->stateFor((int) $tenant->getKey());
+        $state = $this->stateFor($tenant->id);
 
         if ($state['mode'] === self::MODE_FULL) {
             return null;
@@ -113,10 +114,10 @@ class SubscriptionAccess implements SubscriptionAccessInterface
             $start = $invoice->issued_at;
         }
 
-        $graceEnds = $start->copy()->addDays(max(0, (int) config('billing.enforcement.past_due_grace_days', 7)));
+        $graceEnds = $start->copy()->addDays(max(0, Cfg::int('billing.enforcement.past_due_grace_days', 7)));
 
         if (now()->lt($graceEnds)) {
-            return $this->state(self::MODE_GRACE, 'past_due', null, $graceEnds->toIso8601String(), $invoice instanceof Invoice ? (int) $invoice->getKey() : null);
+            return $this->state(self::MODE_GRACE, 'past_due', null, $graceEnds->toIso8601String(), $invoice instanceof Invoice ? $invoice->id : null);
         }
 
         return $this->unpaid(SubscriptionStatus::PastDue, $invoice, $graceEnds->toIso8601String());
@@ -132,8 +133,8 @@ class SubscriptionAccess implements SubscriptionAccessInterface
             $status->value,
             'payment_required',
             $graceEnds,
-            $invoice instanceof Invoice ? (int) $invoice->getKey() : null,
-            $this->action('pay_invoice', 'POST', ! $invoice instanceof Invoice ? '/tenant/billing/invoices' : "/tenant/billing/invoices/{$invoice->getKey()}/pay"),
+            $invoice instanceof Invoice ? $invoice->id : null,
+            $this->action('pay_invoice', 'POST', ! $invoice instanceof Invoice ? '/tenant/billing/invoices' : "/tenant/billing/invoices/{$invoice->id}/pay"),
         );
     }
 
@@ -153,7 +154,10 @@ class SubscriptionAccess implements SubscriptionAccessInterface
      */
     private function allowPaths(): array
     {
-        return array_values(array_map('strval', (array) config('billing.enforcement.allow_paths', [])));
+        /** @var array<int|string, scalar> $paths */
+        $paths = (array) config('billing.enforcement.allow_paths', []);
+
+        return array_values(array_map('strval', $paths));
     }
 
     /**

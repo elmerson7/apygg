@@ -17,7 +17,9 @@ class NotificationsSweepCommand extends Command
 
     public function handle(NotificationDeliveryServiceInterface $deliveries): int
     {
-        $minutes = (int) ($this->option('minutes') ?: config('notifications.deliveries.stuck_minutes', 15));
+        /** @var int|string|null $minutesOption */
+        $minutesOption = $this->option('minutes') ?: config('notifications.deliveries.stuck_minutes', 15);
+        $minutes = (int) $minutesOption;
 
         $this->info('Entregas atascadas marcadas como fallidas: '.$deliveries->sweepStuck(max(1, $minutes)));
 

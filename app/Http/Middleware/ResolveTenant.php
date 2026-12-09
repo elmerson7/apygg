@@ -104,17 +104,27 @@ class ResolveTenant
 
     private function identifier(Request $request): ?string
     {
-        foreach ((array) config('multi-tenancy.resolution.strategies', []) as $strategy) {
+        /** @var array<int, string>|string $strategies */
+        $strategies = config('multi-tenancy.resolution.strategies', []);
+        /** @var string|null $headerName */
+        $headerName = config('multi-tenancy.resolution.header');
+        /** @var string|null $routeParameter */
+        $routeParameter = config('multi-tenancy.resolution.route_parameter');
+
+        foreach ((array) $strategies as $strategy) {
             $value = match ($strategy) {
-                'header' => $request->header((string) config('multi-tenancy.resolution.header')),
-                'route' => $request->route((string) config('multi-tenancy.resolution.route_parameter')),
+                'header' => $request->header((string) $headerName),
+                'route' => $request->route((string) $routeParameter),
                 'subdomain' => $this->subdomain($request),
                 'domain' => 'domain:'.$request->getHost(),
                 default => null,
             };
 
             if ($value instanceof Tenant) {
-                return (string) $value->getKey();
+                /** @var int|string $key */
+                $key = $value->getKey();
+
+                return (string) $key;
             }
 
             if (is_string($value) && trim($value) !== '') {

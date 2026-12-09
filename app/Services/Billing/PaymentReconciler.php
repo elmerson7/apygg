@@ -9,6 +9,7 @@ use App\Contracts\PaymentProcessorInterface;
 use App\Contracts\PaymentReconcilerInterface;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentStatus;
+use App\Helpers\Cfg;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Integrations\Exceptions\TransientIntegrationError;
 use App\Integrations\Payments\ChargeResult;
@@ -158,11 +159,11 @@ class PaymentReconciler implements PaymentReconcilerInterface
         }
 
         $counts = [];
-        $batch = (int) config('billing.reconcile.batch', 200);
+        $batch = Cfg::int('billing.reconcile.batch', 200);
 
         $stale = TenantQuery::withoutTenant(fn () => DB::table('payments')
             ->where('gateway', $this->gateway->name())->where('status', PaymentStatus::Pending->value)->whereNull('deleted_at')
-            ->where('claimed_until', '<=', now()->subMinutes((int) config('billing.reconcile.stale_minutes', 10)))
+            ->where('claimed_until', '<=', now()->subMinutes(Cfg::int('billing.reconcile.stale_minutes', 10)))
             ->orderBy('id')->limit($batch)->get(['id', 'tenant_id']), 'conciliación: cobros pendientes con resultado incierto');
 
         foreach ($stale as $row) {
@@ -193,9 +194,9 @@ class PaymentReconciler implements PaymentReconcilerInterface
      */
     private function reconcileRecent(array &$counts): void
     {
-        $since = now()->subHours((int) config('billing.reconcile.lookback_hours', 48))->getTimestamp();
+        $since = now()->subHours(Cfg::int('billing.reconcile.lookback_hours', 48))->getTimestamp();
         $cursor = null;
-        $maxPages = (int) config('billing.reconcile.max_pages', 20);
+        $maxPages = Cfg::int('billing.reconcile.max_pages', 20);
 
         for ($page = 0; $page < $maxPages; $page++) {
             try {
@@ -381,6 +382,7 @@ class PaymentReconciler implements PaymentReconcilerInterface
             $id = DB::table('payments')->where('gateway', $this->gateway->name())->where('idempotency_key', $charge->idempotencyKey)->value('tenant_id');
 
             if ($id !== null) {
+                /** @var int|string $id */
                 return (int) $id;
             }
 

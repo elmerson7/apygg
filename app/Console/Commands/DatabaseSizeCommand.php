@@ -29,6 +29,7 @@ class DatabaseSizeCommand extends Command
      */
     public function handle(): int
     {
+        /** @var string $database */
         $database = config('database.connections.pgsql.database');
 
         $table = $this->stringOption('table');
@@ -49,6 +50,7 @@ class DatabaseSizeCommand extends Command
 
         try {
             // Tamaño total de la base de datos (en bytes)
+            /** @var object{size: int|float} $dbSizeBytes */
             $dbSizeBytes = DB::selectOne('SELECT pg_database_size(?) as size', [$database]);
             $this->line("💾 Tamaño total: <fg=cyan>{$this->formatSize($dbSizeBytes->size)}</>");
             $this->newLine();
@@ -110,6 +112,7 @@ class DatabaseSizeCommand extends Command
 
         try {
             // Verificar que la tabla existe
+            /** @var object{exists: bool} $tableExists */
             $tableExists = DB::selectOne("
                 SELECT EXISTS (
                     SELECT FROM information_schema.tables 
@@ -125,6 +128,7 @@ class DatabaseSizeCommand extends Command
             }
 
             // Tamaño de la tabla (obtener en bytes para formatear mejor)
+            /** @var object{total_size_bytes: int|float, table_size_bytes: int|float, indexes_size_bytes: int|float} $sizes */
             $sizes = DB::selectOne("
                 SELECT 
                     pg_total_relation_size('public.'||?) AS total_size_bytes,
@@ -190,6 +194,7 @@ class DatabaseSizeCommand extends Command
         $existingLogTables = [];
 
         foreach ($logTables as $table) {
+            /** @var object{exists: bool} $exists */
             $exists = DB::selectOne("
                 SELECT EXISTS (
                     SELECT FROM information_schema.tables 
@@ -215,6 +220,7 @@ class DatabaseSizeCommand extends Command
 
         foreach ($existingLogTables as $table) {
             try {
+                /** @var object{size_bytes: int|float} $sizeBytes */
                 $sizeBytes = DB::selectOne("
                     SELECT pg_total_relation_size('public.'||?) AS size_bytes
                 ", [$table]);

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Helpers\Cfg;
 use App\Models\ApiKey;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -27,9 +28,11 @@ class ApiKeyFactory extends Factory
     public function definition(): array
     {
         // Generar key completa con prefijo
+        /** @var string $environment */
         $environment = $this->faker->randomElement(['live', 'test']);
-        $prefix = config('api-keys.prefixes.'.$environment, config('app.slug').'_live_');
-        $randomKey = Str::random(config('api-keys.key_length', 64));
+        /** @var string $prefix */
+        $prefix = config('api-keys.prefixes.'.$environment, Cfg::string('app.slug').'_live_');
+        $randomKey = Str::random(Cfg::int('api-keys.key_length', 64));
         $fullKey = $prefix.$randomKey;
 
         // Hash de la key completa
@@ -59,8 +62,9 @@ class ApiKeyFactory extends Factory
     public function live(): static
     {
         return $this->state(function (array $attributes) {
-            $prefix = config('api-keys.prefixes.live', config('app.slug').'_live_');
-            $randomKey = Str::random(config('api-keys.key_length', 64));
+            /** @var string $prefix */
+            $prefix = config('api-keys.prefixes.live', Cfg::string('app.slug').'_live_');
+            $randomKey = Str::random(Cfg::int('api-keys.key_length', 64));
             $fullKey = $prefix.$randomKey;
 
             return [
@@ -75,8 +79,9 @@ class ApiKeyFactory extends Factory
     public function test(): static
     {
         return $this->state(function (array $attributes) {
-            $prefix = config('api-keys.prefixes.test', config('app.slug').'_test_');
-            $randomKey = Str::random(config('api-keys.key_length', 64));
+            /** @var string $prefix */
+            $prefix = config('api-keys.prefixes.test', Cfg::string('app.slug').'_test_');
+            $randomKey = Str::random(Cfg::int('api-keys.key_length', 64));
             $fullKey = $prefix.$randomKey;
 
             return [
