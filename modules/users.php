@@ -29,6 +29,7 @@ return [
         'app/Models/User.php',
         'app/Models/UserDevice.php',
         'app/Models/UserProfile.php',
+        'app/Rules/UniquePhone.php',
         'app/Services/UserService.php',
         'app/Traits/SoftDeletesWithUser.php',
         'app/Traits/ValidatesIdentityDocument.php',

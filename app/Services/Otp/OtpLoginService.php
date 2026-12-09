@@ -2,6 +2,7 @@
 
 namespace App\Services\Otp;
 
+use App\Contracts\ApiKeyServiceInterface;
 use App\Contracts\AuthServiceInterface;
 use App\Contracts\OtpLoginServiceInterface;
 use App\Exceptions\OtpLoginException;
@@ -9,6 +10,7 @@ use App\Jobs\SendSmsJob;
 use App\Models\Blacklist;
 use App\Models\LoginOtp;
 use App\Models\User;
+use App\Notifications\AccountSecuredNotification;
 use App\Notifications\LoginCodeNotification;
 use App\Services\LogService;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +29,10 @@ use Illuminate\Support\Str;
  */
 class OtpLoginService implements OtpLoginServiceInterface
 {
-    public function __construct(private readonly AuthServiceInterface $auth) {}
+    public function __construct(
+        private readonly AuthServiceInterface $auth,
+        private readonly ApiKeyServiceInterface $apiKeys,
+    ) {}
 
     public function request(string $channel, string $destination, ?string $ipAddress = null): int
     {
@@ -111,7 +116,40 @@ class OtpLoginService implements OtpLoginServiceInterface
 
         // Recibir el código en el buzón demuestra que el correo es suyo.
         if ($channel === self::CHANNEL_MAIL && $user->email_verified_at === null) {
-            $user->forceFill(['email_verified_at' => now()])->save();
+            // Defensa contra el «pre-secuestro»: quien registró este email sin demostrar que era suyo conoce la
+            // contraseña y puede tener sesiones, API keys y hasta un 2FA TOTP propios (ni /user/2fa/setup ni /api-keys
+            // exigen correo verificado). Al verificar por el buzón se invalida todo en una sola transacción.
+            $secured = DB::transaction(function () use ($user): bool {
+                // Bajo bloqueo de la fila: dos canjes simultáneos de códigos válidos no repiten la limpieza ni el aviso.
+                $fresh = User::query()->lockForUpdate()->find($user->id);
+                if ($fresh === null || $fresh->email_verified_at !== null) {
+                    return false;
+                }
+
+                $user->forceFill([
+                    'password' => Hash::make(Str::random(64)),
+                    'email_verified_at' => now(),
+                    'app_authentication_secret' => null,
+                    'app_authentication_recovery_codes' => null,
+                ])->save();
+                // El teléfono del perfil pudo plantarlo quien registró la cuenta (PUT /user/profile no exige correo
+                // verificado): seguiría entrando por SMS. Y sus códigos pendientes dejan de valer.
+                $user->profile()->update(['phone' => null]);
+                LoginOtp::query()->where('user_id', $user->id)->whereNull('consumed_at')->update(['consumed_at' => now()]);
+                $user->revokeAllTokens();
+                $this->apiKeys->revokeAllForUser($user->id, 'email_takeover');
+                $user->notify(new AccountSecuredNotification); // afterCommit: solo si la transacción se confirma
+
+                return true;
+            });
+
+            if ($secured) {
+                LogService::warning('Login por código verificó un correo sin verificar: contraseña, sesiones, API keys y 2FA invalidados', [
+                    'user_id' => $user->id,
+                    'ip' => $ipAddress,
+                ], 'security');
+            }
+            $user->refresh();
         }
 
         return $this->auth->authenticateVerified($user, 'otp:'.$channel, $ipAddress);

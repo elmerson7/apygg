@@ -323,21 +323,17 @@ php artisan scout:delete-all-indexes
 ### Comandos Makefile (Recomendados)
 
 ```bash
-# Sincronizar configuración de índices
+# Sincronizar configuración de índices e importar datos del modelo User
 make scout
 
-# Importar todos los modelos searchable
-make scout-import
-
-# Limpiar todos los índices
-make scout-flush
-
-# Resetear todos los índices
-make scout-reset
-
-# Sincronizar configuración (alternativa)
-make scout-sync
+# Otros comandos de Scout, dentro del contenedor (make art ejecuta php artisan)
+make art cmd='scout:import "App\Models\User"'
+make art cmd='scout:flush "App\Models\User"'
+make art cmd='scout:sync-index-settings'
 ```
+
+> No existen los targets `make scout-import`, `make scout-flush`, `make scout-reset` ni `make scout-sync`:
+> el único target es `make scout`.
 
 ### Verificación Directa con Meilisearch
 
@@ -391,9 +387,9 @@ curl -H "Authorization: Bearer masterKey" http://localhost:8013/indexes/users/se
    php artisan scout:sync-index-settings
    
    # Luego importar datos
-   make scout-import
-   # O directamente:
-   php artisan scout:import "App\Models\User"
+   make scout
+   # O directamente (dentro del contenedor):
+   make art cmd='scout:import "App\Models\User"'
    ```
 
 ### Errores de autenticación

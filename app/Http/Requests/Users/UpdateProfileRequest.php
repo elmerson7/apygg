@@ -4,6 +4,7 @@ namespace App\Http\Requests\Users;
 
 use App\Contracts\LocaleResolverInterface;
 use App\Http\Requests\BaseFormRequest;
+use App\Rules\UniquePhone;
 use Illuminate\Validation\Rule;
 
 /**
@@ -31,10 +32,10 @@ class UpdateProfileRequest extends BaseFormRequest
             'name' => ['sometimes', 'string', 'min:2', 'max:255'],
             'first_name' => ['sometimes', 'nullable', 'string', 'max:100'],
             'last_name' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'username' => ['sometimes', 'string', 'min:3', 'max:50', Rule::unique('users', 'username')->ignore($this->user()?->id)],
+            'username' => ['sometimes', 'string', 'min:3', 'max:50', 'not_regex:/@/', Rule::unique('users', 'username')->ignore($this->user()?->id)],
             'timezone' => ['sometimes', 'nullable', 'string', 'timezone:all'],
             'locale' => ['sometimes', 'nullable', 'string', Rule::in(app(LocaleResolverInterface::class)->supportedLocales())],
-            'phone' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:50', new UniquePhone($this->user()?->id)],
             'bio' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'date_of_birth' => ['sometimes', 'nullable', 'date', 'before:today'],
             'gender' => ['sometimes', 'nullable', 'string', 'max:20'],
@@ -66,6 +67,7 @@ class UpdateProfileRequest extends BaseFormRequest
             'roles.prohibited' => 'Los roles no se cambian desde el perfil',
             'identity_document.prohibited' => 'El documento de identidad no se cambia desde el perfil',
             'username.unique' => 'El username ya está en uso',
+            'username.not_regex' => 'El username no puede contener @',
         ];
     }
 }

@@ -73,7 +73,7 @@ Respuesta **200** con `data.results[]` (mismo orden) + `total/succeeded/failed`.
 - **Idempotencia por operación**: reserva atómica por (tenant, usuario, clave) en `idempotency_keys` (clave guardada
   como `sync:<clave>`). Repetir la clave devuelve el resultado guardado con `replayed: true` (el `data` es la
   foto original, no el estado actual); misma clave con otra operación: `idempotency_key_mismatch` (422); en curso:
-  `idempotency_key_in_progress` (409). Los 4xx se guardan (usa otra clave tras corregir); un 5xx libera la clave.
+  `idempotency_key_in_progress` (409). Los 4xx se guardan (usa otra clave tras corregir); un 5xx libera la clave, **salvo si la operación ya estaba confirmada**: si solo falla la presentación del resultado (refresh/resource/ETag), la reserva NO se libera y se guarda un resultado `ok: true` con `data`/`etag` nulos y `error.code = result_unavailable`; la app baja el registro con el pull (reejecutar un `create` sin id de cliente lo duplicaría).
   Dos lotes simultáneos con la misma clave ejecutan una sola vez.
 - **Aislamiento**: cada operación va en su propia transacción; las demás siguen si una falla.
 - **Permisos**: por operación y recurso: el permiso declarado (`permissions.create|update|delete`) **y** la policy

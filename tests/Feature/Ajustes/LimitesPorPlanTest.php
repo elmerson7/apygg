@@ -153,3 +153,33 @@ test('clearOverride de un tenant inexistente lanza ModelNotFoundException y no b
         ->toThrow(ModelNotFoundException::class);
     expect($this->limits->limit('max_api_keys', $this->a->id))->toBe(5);
 });
+
+test('la caché del plan no se invalida hasta confirmar la transacción', function () {
+    expect($this->limits->limit('max_api_keys', $this->a->id))->toBe(2); // cacheado: free
+
+    DB::transaction(function () {
+        $this->limits->setPlan($this->a->id, 'pro');
+
+        // Dentro de la transacción la caché sigue intacta: una petición concurrente no puede recachear el plan viejo
+        // justo antes del commit y dejarlo durante el TTL.
+        expect($this->limits->limit('max_api_keys', $this->a->id))->toBe(2);
+    });
+
+    expect($this->limits->limit('max_api_keys', $this->a->id))->toBe(20);
+});
+
+test('con rollback no queda cacheado el plan nuevo', function () {
+    expect($this->limits->limit('max_api_keys', $this->a->id))->toBe(2);
+
+    try {
+        DB::transaction(function () {
+            $this->limits->setPlan($this->a->id, 'pro');
+            $this->limits->refresh($this->a->id);
+
+            throw new RuntimeException('rollback');
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect($this->limits->limit('max_api_keys', $this->a->id))->toBe(2);
+});

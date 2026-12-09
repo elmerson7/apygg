@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use Throwable;
 
 /**
@@ -161,8 +162,11 @@ class OfflineSyncService implements OfflineSyncInterface
             }
         }
 
+        $outcome = null;
+        $result = null;
+
         try {
-            $result = $this->success($op, DB::transaction(fn () => $this->execute($user, $op)));
+            $outcome = DB::transaction(fn () => $this->execute($user, $op));
         } catch (ValidationException $e) {
             $result = $this->failure($op, 422, 'validation_failed', 'Error de validación', $e->errors());
         } catch (ApiException $e) {
@@ -179,6 +183,23 @@ class OfflineSyncService implements OfflineSyncInterface
             }
 
             return $this->failure($op, 500, 'server_error', 'Error interno; reintenta con la misma clave.');
+        }
+
+        if ($outcome !== null) {
+            // Los `catch` de dominio de arriba cubren SOLO la transacción. Si la presentación falla después del commit
+            // (cualquier Throwable, también ModelNotFound/ApiException/Validation), la operación YA está confirmada: la
+            // reserva no se libera nunca (un reintento con la misma clave re-ejecutaría un create sin id de cliente);
+            // se guarda un resultado sin datos y la app vuelve a bajar el registro con el pull.
+            try {
+                $result = $this->success($op, $outcome);
+            } catch (Throwable $e) {
+                report($e);
+                $result = $this->committedWithoutData($op, $outcome);
+            }
+        }
+
+        if ($result === null) {
+            throw new LogicException('Operación de sincronización sin resultado.');
         }
 
         if ($reservation !== null) {
@@ -323,6 +344,22 @@ class OfflineSyncService implements OfflineSyncInterface
             'etag' => $this->locks->etag($model),
             'replayed' => false,
             'error' => null,
+        ];
+    }
+
+    /**
+     * Resultado de una operación confirmada cuya presentación falló: `ok` (se aplicó), sin datos ni ETag.
+     *
+     * @param  array<string, mixed>  $op
+     * @param  array{int, Model, bool}  $outcome
+     * @return array<string, mixed>
+     */
+    private function committedWithoutData(array $op, array $outcome): array
+    {
+        return [
+            ...$this->failure($op, $outcome[0], 'result_unavailable', 'La operación se aplicó, pero no se pudo preparar el resultado; descarga el registro con el pull.'),
+            'id' => $outcome[1]->getKey(),
+            'ok' => true,
         ];
     }
 

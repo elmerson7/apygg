@@ -9,8 +9,11 @@ use App\Models\Mail\MailLog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Psr\Log\LoggerInterface;
 use Tests\Support\RecordingInboundHandler;
 
 uses(RefreshDatabase::class);
@@ -414,4 +417,56 @@ describe('alias de Resend (POST /webhooks/mail) sobre el mecanismo genérico', f
 
 test('el handler del contrato se resuelve por interfaz', function () {
     expect(new RecordingInboundHandler)->toBeInstanceOf(InboundWebhookHandlerInterface::class);
+});
+
+test('si los release por esperar un reclamo ajeno agotan los intentos, failed() no lo reporta ni toca el recibo', function () {
+    $logger = Mockery::spy(LoggerInterface::class);
+    Log::shouldReceive('getLogger')->andReturn($logger);
+    Log::shouldReceive('channel')->andReturn($logger);
+
+    $receipt = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'evt_m1', 'payload' => ['type' => 'x']]);
+    InboundWebhookReceipt::findOrFail($receipt->id)->claimAttempt(); // otro worker con reclamo vivo
+    $job = new ProcessInboundWebhookJob($receipt->id);
+
+    $job->failed(new MaxAttemptsExceededException('agotados'));
+
+    $logger->shouldNotHaveReceived('critical');
+    $logger->shouldNotHaveReceived('error');
+    expect($receipt->refresh()->status)->toBe('processing');
+
+    // El otro worker acabó: el recibo `processed` tampoco es un fallo.
+    InboundWebhookReceipt::findOrFail($receipt->id)->markProcessed();
+    $job->failed(new MaxAttemptsExceededException('agotados'));
+
+    $logger->shouldNotHaveReceived('critical');
+    expect($receipt->refresh()->status)->toBe('processed');
+});
+
+test('failed() sigue reportando un fallo real del handler o un MaxAttempts sin nadie procesando', function () {
+    $logger = Mockery::spy(LoggerInterface::class);
+    Log::shouldReceive('getLogger')->andReturn($logger);
+    Log::shouldReceive('channel')->andReturn($logger);
+
+    $receipt = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'evt_m2', 'payload' => ['type' => 'x']]);
+    $job = new ProcessInboundWebhookJob($receipt->id);
+
+    $job->failed(new RuntimeException('el handler falló'));
+    $logger->shouldHaveReceived('critical')->once();
+
+    $job->failed(new MaxAttemptsExceededException('agotados')); // recibo `received`, nadie lo procesa
+    $logger->shouldHaveReceived('critical')->twice();
+});
+
+test('failed() reporta el timeout del propio handler aunque el recibo siga processing con su arrendamiento vivo', function () {
+    $logger = Mockery::spy(LoggerInterface::class);
+    Log::shouldReceive('getLogger')->andReturn($logger);
+    Log::shouldReceive('channel')->andReturn($logger);
+
+    $receipt = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'evt_t1', 'payload' => ['type' => 'x']]);
+    InboundWebhookReceipt::findOrFail($receipt->id)->claimAttempt(); // el reclamo vivo es el del propio handler que se colgó
+    $job = new ProcessInboundWebhookJob($receipt->id);
+
+    $job->failed(new TimeoutExceededException('timeout'));
+
+    $logger->shouldHaveReceived('critical')->once();
 });

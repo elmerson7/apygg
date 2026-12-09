@@ -7,6 +7,8 @@ use App\Integrations\Exceptions\PermanentIntegrationError;
 use App\Models\InboundWebhookReceipt;
 use App\Models\Tenant;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Queue\TimeoutExceededException;
 use Throwable;
 
 /**
@@ -15,6 +17,9 @@ use Throwable;
  * - Reclamo exclusivo con un UPDATE condicional (`processing` + token + arrendamiento): solo un worker ejecuta el handler;
  *   quien ve un reclamo vigente o un recibo procesado sale sin ejecutarlo. Los cierres solo valen para el reclamo propio.
  * - Corre en el tenant del recibo (si lo tiene y la multiempresa está activa).
+ * - Si los `release()` por esperar un reclamo ajeno agotan los intentos, Laravel lo marca `failed` con
+ *   `MaxAttemptsExceededException`: eso NO es un fallo del webhook (el otro worker lo procesa o ya lo hizo), así que `failed()`
+ *   no lo reporta a Sentry ni toca el recibo; el barrido retoma un `processing` caducado.
  * - Fallo del handler: recibo `failed` + excepción relanzada, la cola reintenta con backoff
  *   (`integrations.inbound_webhooks.tries/backoff`). `PermanentIntegrationError`: `failed` sin reintento.
  */
@@ -80,5 +85,31 @@ class ProcessInboundWebhookJob extends Job
 
             throw $e;
         }
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        // `TimeoutExceededException` hereda de `MaxAttemptsExceededException`, pero es el handler PROPIO el que superó el
+        // tiempo: el recibo sigue `processing` con el arrendamiento de este mismo job (failed() corre en una instancia
+        // deserializada y no puede saber qué token reclamó el `process()` original), así que no se puede distinguir de un
+        // reclamo ajeno; se reporta siempre.
+        if (! $exception instanceof TimeoutExceededException
+            && $exception instanceof MaxAttemptsExceededException
+            && $this->receiptHandledByAnotherWorker()) {
+            $this->log('warning', 'ProcessInboundWebhookJob sin intentos mientras otro worker procesaba el recibo; no es un fallo.', ['receipt_id' => $this->receiptId]);
+
+            return;
+        }
+
+        parent::failed($exception);
+    }
+
+    /** El recibo ya está `processed` o con un reclamo vigente de otro worker: esperar no es un fallo del webhook. */
+    private function receiptHandledByAnotherWorker(): bool
+    {
+        $receipt = InboundWebhookReceipt::query()->find($this->receiptId);
+
+        return $receipt instanceof InboundWebhookReceipt
+            && ($receipt->status === InboundWebhookReceipt::STATUS_PROCESSED || $receipt->leaseRemaining() > 0);
     }
 }

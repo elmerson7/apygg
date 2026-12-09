@@ -50,7 +50,7 @@ class UpdateUserRequest extends BaseFormRequest
         return [
             'first_name' => ['sometimes', 'string', 'max:100'],
             'last_name' => ['sometimes', 'string', 'max:100'],
-            'username' => ['sometimes', 'string', 'max:50', Rule::unique('users', 'username')->ignore($userId)],
+            'username' => ['sometimes', 'string', 'max:50', 'not_regex:/@/', Rule::unique('users', 'username')->ignore($userId)],
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => $canManageUsers
                 ? ['sometimes', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)]
@@ -79,6 +79,7 @@ class UpdateUserRequest extends BaseFormRequest
             'last_name.string' => 'El apellido debe ser texto',
             'last_name.max' => 'El apellido no puede exceder 100 caracteres',
             'username.unique' => 'El username ya está en uso',
+            'username.not_regex' => 'El username no puede contener @',
             'name.string' => 'El nombre debe ser texto',
             'name.max' => 'El nombre no puede exceder 255 caracteres',
             'email.email' => 'El email debe ser válido',

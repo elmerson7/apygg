@@ -36,6 +36,8 @@ return [
         'docs/cors-configuration.md',
         'docs/octane.md',
         'routes/api/security.php',
+        'tests/Feature/Middleware/IpWhitelistTest.php',
+        'tests/Feature/Middleware/LimiteAdaptativoTest.php',
         'tests/Unit/Middleware/ResolveClientIpMiddlewareTest.php',
         'tests/Unit/Security/DevToolsAccessTest.php',
         'tests/cors-test.sh',

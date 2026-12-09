@@ -39,7 +39,7 @@ x-e2e-env: &e2e-env
   MAIL_MAILER: smtp
   MAIL_HOST: mailpit
   MAIL_PORT: "1025"
-  MAIL_SCHEME: ""
+  MAIL_ENCRYPTION: ""
   MAIL_BLOCK_RESERVED_DOMAINS: "false"
   # Archivos en el S3 local (subida presignada y descarga reales)
   FILE_DISK_PUBLIC: s3

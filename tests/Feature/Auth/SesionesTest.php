@@ -360,3 +360,20 @@ test('un login deja exactamente un registro de login y un logout uno de revocaci
     expect(SecurityLog::where('user_id', $user->id)
         ->where('event_type', SecurityLog::EVENT_TOKEN_REVOKED)->count())->toBe(1);
 });
+
+test('un identificador con arroba se resuelve solo por email: nadie bloquea a otro con su email de username', function () {
+    // Dato heredado (antes se permitía un username con arroba), creado primero para que gane en un orden por id.
+    User::factory()->create(['username' => 'victima@example.com', 'email' => 'atacante@example.com']);
+    $victima = User::factory()->create(['email' => 'victima@example.com', 'username' => 'victima', 'password' => 'ClaveVictima1!']);
+
+    $this->postJson('/auth/login', ['login' => 'victima@example.com', 'password' => 'ClaveVictima1!'])
+        ->assertOk()
+        ->assertJsonPath('data.user.id', $victima->id);
+});
+
+test('el login por username sigue funcionando y no confunde un username con un email ajeno', function () {
+    User::factory()->create(['email' => 'ana@example.com', 'username' => 'ana', 'password' => 'ClaveAna12345!']);
+
+    $this->postJson('/auth/login', ['login' => 'ana', 'password' => 'ClaveAna12345!'])->assertOk();
+    $this->postJson('/auth/login', ['login' => 'ana@example.com', 'password' => 'incorrecta'])->assertUnauthorized();
+});

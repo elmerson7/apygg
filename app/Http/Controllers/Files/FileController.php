@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Services\LogService;
 use App\Support\Listing\Listing;
 use App\Support\Tenancy\TenantContext;
+use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -268,6 +269,7 @@ class FileController extends Controller
      *
      * GET /files/{id}/temporary-url
      */
+    #[Response(200, 'URL temporal (`expires_at` es `null` si el archivo es público)', type: 'array{success: true, message: string, data: array{url: string, expires_at: string|null}}')]
     public function temporaryUrl(Request $request, string $id): JsonResponse
     {
         $file = File::findOrFail($id);

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\ApiKeyServiceInterface;
 use App\Contracts\PasswordServiceInterface;
 use App\Models\User;
 use Carbon\Carbon;
@@ -25,7 +26,7 @@ class PasswordService implements PasswordServiceInterface
      */
     protected int $tokenExpirationMinutes = 60;
 
-    public function __construct()
+    public function __construct(private readonly ApiKeyServiceInterface $apiKeys)
     {
         $this->tokenExpirationMinutes = (int) config('auth.passwords.users.expire', 60);
     }
@@ -141,6 +142,10 @@ class PasswordService implements PasswordServiceInterface
             $user->password = Hash::make($newPassword);
             $user->save();
             $user->revokeAllTokens();
+
+            // «Olvidé mi contraseña» es la vía de recuperación de una cuenta comprometida: las API keys
+            // (que no dependen de la contraseña) también se revocan. El cambio normal no las toca.
+            $this->apiKeys->revokeAllForUser($user->id, 'password_reset');
 
             return true;
         });

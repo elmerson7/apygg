@@ -35,7 +35,7 @@ class StoreUserRequest extends BaseFormRequest
         return [
             'first_name' => ['required', 'string', 'max:100', 'min:2'],
             'last_name' => ['required', 'string', 'max:100', 'min:2'],
-            'username' => ['required', 'string', 'max:50', 'min:3', 'unique:users,username'],
+            'username' => ['required', 'string', 'max:50', 'min:3', 'not_regex:/@/', 'unique:users,username'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', StrongPassword::basic()],
             'identity_document' => $this->identityDocumentRules(),
@@ -65,6 +65,7 @@ class StoreUserRequest extends BaseFormRequest
             'username.min' => 'El username debe tener al menos 3 caracteres',
             'username.max' => 'El username no puede exceder 50 caracteres',
             'username.unique' => 'Este username ya está en uso',
+            'username.not_regex' => 'El username no puede contener @',
             'email.required' => 'El email es requerido',
             'email.email' => 'El email debe tener un formato válido',
             'email.unique' => 'Este email ya está registrado',

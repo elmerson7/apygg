@@ -4,7 +4,9 @@ use App\Jobs\SendSmsJob;
 use App\Models\Blacklist;
 use App\Models\LoginOtp;
 use App\Models\User;
+use App\Notifications\AccountSecuredNotification;
 use App\Notifications\LoginCodeNotification;
+use App\Services\ApiKeyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -229,6 +231,37 @@ test('recibir el codigo por correo verifica un correo sin verificar', function (
     expect($user->fresh()->email_verified_at)->not->toBeNull();
 });
 
+test('al verificar un correo sin verificar se invalidan tambien las API keys y el 2FA que plantó quien lo registró', function () {
+    $user = User::factory()->unverified()->create(['email' => 'ana@example.com']);
+    // El atacante pre-registró la cuenta: creó una API key y activó su propio 2FA TOTP.
+    $key = app(ApiKeyService::class)->create($user, 'atacante', ['profile.read'])['key'];
+    $user->forceFill([
+        'app_authentication_secret' => (new Google2FA)->generateSecretKey(),
+        'app_authentication_recovery_codes' => [Hash::make('codigo-del-atacante')],
+    ])->save();
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertOk();
+
+    $r = canjearCodigo($user->email, pedirCodigo($user))->assertOk();
+
+    expect($r->json('data.two_factor_required'))->toBeFalsy()
+        ->and($r->json('data.access_token'))->not->toBeNull()
+        ->and($user->fresh()->app_authentication_secret)->toBeNull()
+        ->and($user->fresh()->app_authentication_recovery_codes)->toBeNull();
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertUnauthorized();
+});
+
+test('con el correo ya verificado el canje no toca las API keys ni el 2FA', function () {
+    $user = User::factory()->create(['email' => 'ana@example.com']);
+    $key = app(ApiKeyService::class)->create($user, 'legitima', ['profile.read'])['key'];
+    $user->forceFill(['app_authentication_secret' => (new Google2FA)->generateSecretKey()])->save();
+
+    $r = canjearCodigo($user->email, pedirCodigo($user))->assertOk();
+
+    expect($r->json('data.two_factor_required'))->toBeTrue()
+        ->and($user->fresh()->app_authentication_secret)->not->toBeNull();
+    $this->getJson('/api-key/whoami', ['X-API-Key' => $key])->assertOk();
+});
+
 test('por SMS: envia el texto en cola a un telefono que identifica a una sola persona', function () {
     config(['otp-login.sms_enabled' => true]);
     $user = User::factory()->create();
@@ -265,4 +298,55 @@ test('otp-login:clean borra los codigos usados o caducados y conserva los vigent
     $this->artisan('otp-login:clean')->assertSuccessful();
 
     expect(LoginOtp::count())->toBe(1);
+});
+
+test('pre-secuestro: verificar un correo sin verificar por codigo invalida la contrasena y las sesiones del atacante', function () {
+    $user = User::factory()->unverified()->create(['email' => 'victima@example.com', 'password' => 'ClaveDelAtacante1!']);
+    $sesionAtacante = $this->postJson('/auth/login', ['login' => 'victima@example.com', 'password' => 'ClaveDelAtacante1!'])
+        ->assertOk()->json('data.access_token');
+    $this->getJson('/user/profile', ['Authorization' => 'Bearer '.$sesionAtacante])->assertOk();
+
+    canjearCodigo($user->email, pedirCodigo($user))->assertOk();
+
+    expect($user->fresh()->email_verified_at)->not->toBeNull();
+    $this->app['auth']->forgetGuards(); // sin el usuario en memoria de la petición anterior
+    $this->getJson('/user/profile', ['Authorization' => 'Bearer '.$sesionAtacante])->assertUnauthorized();
+    $this->postJson('/auth/login', ['login' => 'victima@example.com', 'password' => 'ClaveDelAtacante1!'])->assertUnauthorized();
+});
+
+test('con el correo ya verificado el login por codigo conserva la contrasena y las sesiones', function () {
+    $user = User::factory()->create(['email' => 'ana@example.com', 'password' => 'ClaveDeAna123!']);
+    $sesion = $this->postJson('/auth/login', ['login' => 'ana@example.com', 'password' => 'ClaveDeAna123!'])
+        ->assertOk()->json('data.access_token');
+
+    canjearCodigo($user->email, pedirCodigo($user))->assertOk();
+
+    $this->app['auth']->forgetGuards();
+    $this->getJson('/user/profile', ['Authorization' => 'Bearer '.$sesion])->assertOk();
+    $this->postJson('/auth/login', ['login' => 'ana@example.com', 'password' => 'ClaveDeAna123!'])->assertOk();
+});
+
+test('al verificar un correo sin verificar se borra el telefono plantado y el codigo SMS pendiente deja de valer', function () {
+    config(['otp-login.sms_enabled' => true]);
+    $user = User::factory()->unverified()->create(['email' => 'ana@example.com']);
+    $user->profile()->updateOrCreate([], ['phone' => '+34600000009']); // plantado por quien registró la cuenta
+    $this->postJson('/auth/otp/request', ['phone' => '+34600000009'])->assertStatus(202);
+    $smsPendiente = LoginOtp::where('channel', 'sms')->firstOrFail();
+    $smsPendiente->forceFill(['code_hash' => Hash::make('654321')])->save();
+
+    canjearCodigo($user->email, pedirCodigo($user))->assertOk();
+
+    expect($user->fresh()->profile->phone)->toBeNull()
+        ->and($smsPendiente->fresh()->consumed_at)->not->toBeNull();
+    $this->postJson('/auth/otp/verify', ['phone' => '+34600000009', 'code' => '654321'])->assertStatus(401);
+});
+
+test('al verificar un correo sin verificar se avisa al usuario y con el correo ya verificado no', function () {
+    $sinVerificar = User::factory()->unverified()->create(['email' => 'ana@example.com']);
+    canjearCodigo($sinVerificar->email, pedirCodigo($sinVerificar))->assertOk();
+    Notification::assertSentTo($sinVerificar, AccountSecuredNotification::class);
+
+    $verificado = User::factory()->create(['email' => 'luis@example.com']);
+    canjearCodigo($verificado->email, pedirCodigo($verificado))->assertOk();
+    Notification::assertNotSentTo($verificado, AccountSecuredNotification::class);
 });

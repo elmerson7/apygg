@@ -2124,7 +2124,7 @@
         "/broadcasting/auth": {
             "post": {
                 "operationId": "broadcasting.auth",
-                "description": "POST /broadcasting/auth",
+                "description": "POST /broadcasting/auth\n\nÉxito: el cuerpo crudo que Echo espera (`{\"auth\": \"...\"}`, y `channel_data` en presencia), sin el envelope\nde la API; los drivers pusher/reverb devuelven un array, que Laravel serializa como JSON.",
                 "summary": "Autenticar canal de broadcasting\nEndpoint usado por Laravel Echo para autenticar canales privados",
                 "tags": [
                     "BroadcastAuth"
@@ -2153,7 +2153,15 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object"
+                                    "anyOf": [
+                                        {
+                                            "type": "object"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -4749,7 +4757,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Correcto",
+                        "description": "URL temporal (`expires_at` es `null` si el archivo es público)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4766,13 +4774,13 @@
                                             "type": "object",
                                             "properties": {
                                                 "url": {
+                                                    "type": "string"
+                                                },
+                                                "expires_at": {
                                                     "type": [
                                                         "string",
                                                         "null"
                                                     ]
-                                                },
-                                                "expires_at": {
-                                                    "type": "null"
                                                 }
                                             },
                                             "required": [
@@ -15802,6 +15810,9 @@
                     "403": {
                         "$ref": "#/components/responses/Forbidden"
                     },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
                     "422": {
                         "$ref": "#/components/responses/ValidationFailed"
                     },
@@ -17543,6 +17554,9 @@
                     "403": {
                         "$ref": "#/components/responses/Forbidden"
                     },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
                     "422": {
                         "$ref": "#/components/responses/ValidationFailed"
                     },
@@ -17845,6 +17859,9 @@
                             }
                         }
                     },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
                     "422": {
                         "$ref": "#/components/responses/ValidationFailed"
                     },
@@ -18030,6 +18047,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
                     },
                     "429": {
                         "$ref": "#/components/responses/RateLimited"
@@ -20348,11 +20368,19 @@
                         "type": "string"
                     },
                     "filters": {
-                        "type": [
-                            "object",
-                            "null"
-                        ],
-                        "additionalProperties": {}
+                        "description": "Sin filtros: objeto vacío `{}` (un array PHP vacío saldría como `[]`, que el contrato no admite).",
+                        "anyOf": [
+                            {
+                                "type": "object"
+                            },
+                            {
+                                "type": "object",
+                                "additionalProperties": {}
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     },
                     "status": {
                         "type": "string"
@@ -22133,7 +22161,13 @@
                         "type": "integer"
                     },
                     "limits": {
-                        "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
                     },
                     "prices": {
                         "type": "array",

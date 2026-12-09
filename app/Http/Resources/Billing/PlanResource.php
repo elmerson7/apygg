@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 class PlanResource extends BaseResource
 {
     /**
-     * @return array<string, mixed>
+     * @return array{code: string, name: string, description: string|null, trial_days: int, limits: array<string, int|null>, prices: list<array{currency: string, interval: string, unit_amount_minor: int}>}
      */
     public function toArray(Request $request): array
     {
@@ -25,12 +25,25 @@ class PlanResource extends BaseResource
             'name' => $plan->name,
             'description' => $plan->description,
             'trial_days' => $plan->trial_days,
-            'limits' => (array) config("plans.plans.{$plan->code}.limits", []),
+            'limits' => $this->limits($plan),
             'prices' => $plan->prices->map(fn ($price) => [
                 'currency' => $price->currency,
                 'interval' => $price->interval->value,
                 'unit_amount_minor' => $price->unit_amount->amountMinor,
             ])->values()->all(),
         ];
+    }
+
+    /**
+     * Mapa límite -> valor (`null` = ilimitado). Sin límites sale `{}` y no `[]`.
+     *
+     * @return array<string, int|null>
+     */
+    private function limits(Plan $plan): array
+    {
+        /** @var array<string, int|null> $limits */
+        $limits = config("plans.plans.{$plan->code}.limits", []);
+
+        return $limits;
     }
 }

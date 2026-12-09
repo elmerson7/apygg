@@ -95,11 +95,12 @@ class AuthService implements AuthServiceInterface
             throw new LoginLockedException($this->lockoutTime);
         }
 
-        // Buscar usuario por email o username
+        // Buscar usuario por email o username, sin ambigüedad: un identificador con «@» es siempre un email
+        // (el username no admite «@»), así nadie puede quitarle el login a otro poniéndose su email de username.
         // El email no distingue mayúsculas; el username sí.
-        $user = User::whereRaw('lower(email) = ?', [mb_strtolower($login)])
-            ->orWhere('username', $login)
-            ->first();
+        $user = str_contains($login, '@')
+            ? User::whereRaw('lower(email) = ?', [mb_strtolower($login)])->first()
+            : User::where('username', $login)->first();
 
         if (! $user) {
             // Mismo coste que un login real: sin esto la diferencia de tiempo

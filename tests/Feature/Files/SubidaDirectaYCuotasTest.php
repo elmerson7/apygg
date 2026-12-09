@@ -392,6 +392,32 @@ test('una imagen que al recodificarse pesa más que la reservada se rechaza por 
         ->and(TenantQuery::withoutTenant(fn () => File::count(), 'test'))->toBe(1);
 });
 
+test('una imagen que al recodificarse supera el tamaño máximo por archivo del plan se rechaza con 413 y no deja archivo', function () {
+    config(['files.image_reencode.enabled' => true, 'files.image_reencode.quality' => 100]);
+    $this->limits->setOverride($this->a->id, 'max_file_mb', 1);
+
+    $lado = 1600;
+    $imagen = imagecreatetruecolor($lado, $lado);
+    mt_srand(7);
+    for ($x = 0; $x < $lado; $x++) {
+        for ($y = 0; $y < $lado; $y++) {
+            imagesetpixel($imagen, $x, $y, ($x * 7 + $y * 13 + mt_rand(0, 255)) * 65793 % 16777216);
+        }
+    }
+    ob_start();
+    imagejpeg($imagen, null, 5); // pesa menos de 1 MB; recodificada a calidad 100 pasa de 1 MB
+    $original = (string) ob_get_clean();
+    expect(strlen($original))->toBeLessThan(1048576);
+
+    $ruta = tempnam(sys_get_temp_dir(), 'apygg');
+    file_put_contents($ruta, $original);
+    $this->isoCall($this->hA, 'POST', '/files', ['file' => new UploadedFile($ruta, 'foto.jpg', null, null, true)])
+        ->assertStatus(413)->assertJsonPath('code', 'file_too_large_for_plan')->assertJsonStructure(['request_id']);
+
+    expect(Storage::disk('local')->allFiles())->toBe([])
+        ->and(TenantQuery::withoutTenant(fn () => File::count(), 'test'))->toBe(0);
+});
+
 test('la cuota es por tenant: llenar la de A no afecta a B', function () {
     $this->limits->setOverride($this->a->id, 'max_storage_mb', 0);
 

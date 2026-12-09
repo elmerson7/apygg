@@ -17,6 +17,37 @@ impacto en un proyecto existente están en `CHANGELOG.md`.
 
 ## De 1.0.0 a la versión actual (Unreleased)
 
+### Revisión de pendientes de diciembre (auth, API keys, concurrencia, contrato)
+
+Sin migraciones. Lo que puede exigir acción:
+
+- **API keys:** una key deja de valer para un scope si su dueño ya no puede concederlo (403 `insufficient_scope`); una key
+  `*` exige que el dueño siga siendo admin. Las de `api-keys.self_scopes` no cambian. Restablecer la contraseña
+  («olvidé mi contraseña») revoca todas las API keys del usuario; el cambio normal de contraseña no.
+  `ApiKeyServiceInterface` gana `ownerStillGrants()` y `revokeAllForUser()` admite `$reason`; `PasswordService` y
+  `OtpLoginService` reciben `ApiKeyServiceInterface` por constructor (si los construyes a mano, adáptalo).
+- **Login:** `username` ya no admite `@` y un identificador con `@` se resuelve solo por email. Antes de actualizar:
+  `select id, username from users where username like '%@%'` y corrígelos a mano (sin migración de datos).
+- **Teléfono del perfil:** único entre usuarios vivos, comparado sin separadores. Los duplicados anteriores siguen sin
+  login por SMS hasta corregirlos.
+- **OTP por correo en cuenta sin verificar** (módulo `otp-login`): además de verificar el correo, cambia la contraseña,
+  cierra las sesiones, revoca las API keys (`email_takeover`), borra el 2FA TOTP y sus códigos, pone a `null` el teléfono
+  del perfil, consume los códigos pendientes y envía `AccountSecuredNotification` (plantilla `account_secured`; claves
+  nuevas `otp-login.secured.*` en `lang/`). Es la defensa contra el pre-secuestro de cuentas.
+- **Comodín de rutas:** en `IpWhitelistMiddleware` y `AdaptiveRateLimitingMiddleware` el `*` de los patrones nunca
+  casaba. Ahora sí: `critical_endpoints`/`endpoint_whitelists` con `*` empiezan a exigir la lista blanca, y los patrones
+  de admin y las excepciones con `*` se aplican. Revisa esas listas en tu config antes de desplegar.
+- **Offline-sync:** una operación ya confirmada cuyo fallo es solo al presentar el resultado responde `ok: true` con
+  `error.code = result_unavailable` y conserva la clave (antes la liberaba y el reintento la repetía).
+- **Broadcasting** (módulo `reverb`): `POST /broadcasting/auth` con JWT funciona (antes respondía siempre 403, tapado por
+  la ruta web de `channels:`). Devuelve el cuerpo crudo `{auth, channel_data?}` que espera Echo. `routes/channels.php`
+  se carga desde `AppServiceProvider` y ya no con `channels:` en `bootstrap/app.php`: si tu proyecto lo tocó, revísalo.
+  Con `BROADCAST_CONNECTION=null` responde 404 sin reportar a Sentry.
+- **Contrato:** `filters` de los exports sin filtros sale `{}` (antes `[]`); `limits` de `GET /plans` se documenta como
+  objeto (siempre lo fue); `expires_at` de `temporary-url` como `string|null`.
+- **Correo:** `.env.example` usaba `MAIL_SCHEME`, que nadie leía; `config/mail.php` lee `MAIL_ENCRYPTION`. Si tu `.env`
+  tiene `MAIL_SCHEME`, renómbrala.
+
 ### `POST /docs/ask` exige el permiso `docs.ask` y tiene límite por usuario (revisión de diciembre; módulo `docs-assistant`)
 
 **Cambio incompatible:** cualquier autenticado podía preguntar al asistente y gastar cuota de IA. Ahora la ruta exige

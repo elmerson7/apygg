@@ -13,7 +13,7 @@
 ### get() - Obtener valor
 
 ```php
-use App\Infrastructure\Services\CacheService;
+use App\Services\CacheService;
 
 $value = CacheService::get('key');
 $value = CacheService::get('key', 'default'); // Con valor por defecto

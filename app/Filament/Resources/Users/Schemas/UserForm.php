@@ -22,7 +22,7 @@ class UserForm
             Section::make('Datos')->columns(2)->schema([
                 TextInput::make('first_name')->label('Nombre')->required()->minLength(2)->maxLength(100),
                 TextInput::make('last_name')->label('Apellido')->required()->minLength(2)->maxLength(100),
-                TextInput::make('username')->label('Usuario')->required()->minLength(3)->maxLength(50)
+                TextInput::make('username')->label('Usuario')->required()->minLength(3)->maxLength(50)->notRegex('/@/')
                     ->unique('users', 'username', ignoreRecord: true),
                 // Como la API: el email solo lo cambia quien tiene users.update, y no el propio.
                 TextInput::make('email')->label('Correo')->email()->required()->maxLength(255)
