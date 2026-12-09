@@ -12,7 +12,7 @@
         "dompdf/dompdf": "^3.1",
         "filament/filament": "^5.11",
         "http-interop/http-factory-guzzle": "^1.2",
-        "laravel/framework": "^13.12",
+        "laravel/framework": "^13.45",
         "laravel/horizon": "^5.43",
         "laravel/octane": "^2.13.3",
         "laravel/reverb": "^1.7.0",

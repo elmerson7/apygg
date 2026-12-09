@@ -4,19 +4,16 @@
 # Build: make image  (o el workflow release.yml). Guía: docs/deploy.md
 #   docker build -f docker/app/Dockerfile.prod --build-arg GIT_SHA=$(git rev-parse HEAD) -t apygg:sha-<commit> .
 
-# ── base: FrankenPHP + extensiones + wkhtmltopdf (capa cacheable, no depende del código) ──
+# ── base: FrankenPHP + extensiones (capa cacheable, no depende del código). PDF con dompdf: sin wkhtmltopdf ni X11 ──
 FROM dunglas/frankenphp:1.13.6-php8.5.13-bookworm AS base
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         curl wget ca-certificates gnupg fontconfig libfreetype6 libjpeg62-turbo libpng16-16 \
-        libx11-6 libxcb1 libxext6 libxrender1 xfonts-75dpi xfonts-base libicu-dev libpq-dev libzip-dev \
+        libicu-dev libpq-dev libzip-dev \
     && echo "deb http://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
     && wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | apt-key add - \
     && apt-get update \
     && apt-get install -y --no-install-recommends postgresql-client-18 \
-    && wget -q -O /tmp/wkhtmltox.deb https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6.1-3/wkhtmltox_0.12.6.1-3.bookworm_amd64.deb \
-    && (dpkg -i /tmp/wkhtmltox.deb || apt-get install -y -f) \
-    && rm /tmp/wkhtmltox.deb \
     && install-php-extensions pcntl intl zip opcache gd pdo_pgsql bcmath redis \
     && rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/pgdg.list
 
@@ -24,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 FROM base AS vendor
 ENV COMPOSER_ALLOW_SUPERUSER=1
 RUN apt-get update && apt-get install -y --no-install-recommends git unzip && rm -rf /var/lib/apt/lists/*
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.2 /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-interaction --prefer-dist --no-dev --no-scripts --no-autoloader

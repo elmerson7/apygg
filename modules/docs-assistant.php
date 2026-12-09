@@ -28,7 +28,9 @@ return [
         'doc_chunks',
         'doc_conversations',
     ],
-    'permissions' => [],
+    'permissions' => [
+        'docs.ask',
+    ],
     'env' => [],
     'packages' => [],
 ];

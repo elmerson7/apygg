@@ -73,3 +73,19 @@ test('los límites de renovación y cambio de contraseña salen de la configurac
         ->and(config('rate-limiting.limits.refresh.by'))->toBe('ip')
         ->and(config('rate-limiting.limits.sensitive.by'))->toBe('user');
 });
+
+test('el límite de auth no se evade codificando el path en porcentaje', function () {
+    config(['rate-limiting.limits.auth.max_attempts' => 2]);
+
+    foreach (range(1, 2) as $i) {
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.20'])
+            ->postJson('/auth/%6cogin', ['login' => 'nadie@example.org', 'password' => 'mala'])
+            ->assertStatus(401);
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.20'])
+        ->postJson('/auth/%6cogin', ['login' => 'nadie@example.org', 'password' => 'mala'])
+        ->assertStatus(429);
+
+    expect((int) RateLimiter::attempts('rate_limit:write:ip:203.0.113.20'))->toBe(0);
+});

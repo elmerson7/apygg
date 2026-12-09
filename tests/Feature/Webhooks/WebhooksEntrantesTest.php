@@ -7,6 +7,7 @@ use App\Models\InboundWebhookReceipt;
 use App\Models\Mail\MailEvent;
 use App\Models\Mail\MailLog;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -251,6 +252,96 @@ test('el barrido reencola recibos atascados y borra los antiguos procesados', fu
 
     Queue::assertPushed(ProcessInboundWebhookJob::class, 1);
     expect(InboundWebhookReceipt::pluck('delivery_id')->sort()->values()->all())->toBe(['fresh', 'stuck']);
+});
+
+test('dos reclamos del mismo recibo: solo uno ejecuta el handler', function () {
+    $receipt = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'evt_c1', 'payload' => ['type' => 'x']]);
+    $a = InboundWebhookReceipt::findOrFail($receipt->id);
+    $b = InboundWebhookReceipt::findOrFail($receipt->id);
+
+    expect($a->claimAttempt())->toBeTrue()
+        ->and($b->claimAttempt())->toBeFalse();
+
+    // El segundo worker (reclamo vigente de A) sale sin ejecutar el handler.
+    (new ProcessInboundWebhookJob($receipt->id))->process(app(TenantContext::class));
+
+    expect($this->handler->handled)->toBe([])
+        ->and($receipt->refresh()->status)->toBe('processing')->and($receipt->attempts)->toBe(1);
+});
+
+test('el éxito de un worker seguido del fallo de otro no deja el recibo failed', function () {
+    $receipt = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'evt_c2', 'payload' => ['type' => 'x']]);
+    $a = InboundWebhookReceipt::findOrFail($receipt->id);
+    $b = InboundWebhookReceipt::findOrFail($receipt->id);
+
+    expect($a->claimAttempt())->toBeTrue();
+    expect($a->markProcessed())->toBeTrue();
+
+    // B (que no ganó el reclamo, o lo perdió) intenta cerrar como fallo: no puede pisar el `processed` de A.
+    expect($b->markFailed('RuntimeException: tarde'))->toBeFalse();
+
+    $receipt->refresh();
+    expect($receipt->status)->toBe('processed')->and($receipt->error)->toBeNull();
+});
+
+test('un worker con el arrendamiento caducado no pisa el cierre del que lo retomó', function () {
+    $receipt = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'evt_c3', 'payload' => ['type' => 'x']]);
+    $a = InboundWebhookReceipt::findOrFail($receipt->id);
+    $b = InboundWebhookReceipt::findOrFail($receipt->id);
+
+    expect($a->claimAttempt())->toBeTrue();
+    $this->travel(config('integrations.inbound_webhooks.lease_seconds') + 5)->seconds();
+
+    expect($b->claimAttempt())->toBeTrue()          // retoma el reclamo caducado
+        ->and($a->markFailed('RuntimeException: tarde'))->toBeFalse()
+        ->and($b->markProcessed())->toBeTrue();
+
+    expect($receipt->refresh()->status)->toBe('processed');
+});
+
+test('el barrido no reencola un reclamo vigente pero sí uno caducado', function () {
+    Queue::fake();
+    $vigente = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'vig', 'payload' => ['type' => 'x']]);
+    $vigente->claimAttempt();
+    $vigente->forceFill(['created_at' => now()->subHour()])->save();
+
+    $caducado = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'cad', 'payload' => ['type' => 'x']]);
+    $caducado->claimAttempt();
+    $caducado->forceFill(['created_at' => now()->subHour(), 'claimed_at' => now()->subSeconds(config('integrations.inbound_webhooks.lease_seconds') + 5)])->save();
+
+    $this->artisan('webhooks:inbound-sweep')->assertSuccessful();
+
+    Queue::assertPushed(ProcessInboundWebhookJob::class, 1);
+    Queue::assertPushed(ProcessInboundWebhookJob::class, fn ($job) => (fn () => $this->receiptId)->call($job) === $caducado->id);
+});
+
+test('un reclamo ajeno vigente libera el job hasta que caduque el arrendamiento en vez de darlo por terminado', function () {
+    $receipt = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'evt_r1', 'payload' => ['type' => 'x']]);
+    InboundWebhookReceipt::findOrFail($receipt->id)->claimAttempt();
+
+    $job = new ProcessInboundWebhookJob($receipt->id);
+    $queueJob = Mockery::mock(Job::class);
+    $queueJob->shouldReceive('release')->once()->with(Mockery::on(fn ($d) => $d > 0 && $d <= InboundWebhookReceipt::leaseSeconds() + 1));
+    $job->setJob($queueJob);
+
+    $job->process(app(TenantContext::class));
+
+    expect($this->handler->handled)->toBe([]);
+});
+
+test('el barrido pasa a failed un processing caducado que agotó los intentos y no lo reencola', function () {
+    Queue::fake();
+    $max = (int) config('integrations.inbound_webhooks.sweep_failed.max_attempts');
+    $colgado = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'colgado', 'payload' => ['type' => 'x'], 'status' => 'processing', 'attempts' => $max, 'claim_token' => 'tok']);
+    $colgado->forceFill(['claimed_at' => now()->subSeconds(InboundWebhookReceipt::leaseSeconds() + 5)])->save();
+    $retomable = InboundWebhookReceipt::create(['provider' => 'acme', 'delivery_id' => 'retomable', 'payload' => ['type' => 'x'], 'status' => 'processing', 'attempts' => 1, 'claim_token' => 'tok']);
+    $retomable->forceFill(['claimed_at' => now()->subSeconds(InboundWebhookReceipt::leaseSeconds() + 5)])->save();
+
+    $this->artisan('webhooks:inbound-sweep')->assertSuccessful();
+
+    expect($colgado->refresh()->status)->toBe('failed')->and($colgado->error)->toContain('LeaseExpired')
+        ->and($retomable->refresh()->status)->toBe('processing');
+    Queue::assertPushed(ProcessInboundWebhookJob::class, 1);
 });
 
 describe('alias de Resend (POST /webhooks/mail) sobre el mecanismo genérico', function () {

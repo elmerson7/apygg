@@ -139,9 +139,15 @@ class FileService implements FileServiceInterface
      */
     public function usedStorageBytes(): int
     {
+        // UNA sola consulta (un solo snapshot): con dos SUM separados, un `complete` concurrente (que pasa los
+        // bytes de reserva a archivo) podía contarse en ninguno o en los dos en READ COMMITTED.
         // Un archivo infectado ya no ocupa almacenamiento (el antivirus borró su contenido).
-        return (int) File::query()->where('scan_status', '!=', FileScanStatus::Infected->value)->sum('size')
-            + (int) FileUploadIntent::query()->reserving()->sum('size');
+        $files = File::query()->where('scan_status', '!=', FileScanStatus::Infected->value)->selectRaw('COALESCE(SUM(size), 0)');
+        $reserved = FileUploadIntent::query()->reserving()->selectRaw('COALESCE(SUM(size), 0)');
+
+        $row = DB::query()->selectSub($files, 'files_bytes')->selectSub($reserved, 'reserved_bytes')->first();
+
+        return (int) ($row->files_bytes ?? 0) + (int) ($row->reserved_bytes ?? 0);
     }
 
     /**

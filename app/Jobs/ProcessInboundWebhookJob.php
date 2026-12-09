@@ -12,7 +12,8 @@ use Throwable;
 /**
  * Procesa un recibo de webhook entrante con el handler registrado para su proveedor.
  *
- * - Reclama el intento con un UPDATE atómico: un recibo ya procesado no se repite.
+ * - Reclamo exclusivo con un UPDATE condicional (`processing` + token + arrendamiento): solo un worker ejecuta el handler;
+ *   quien ve un reclamo vigente o un recibo procesado sale sin ejecutarlo. Los cierres solo valen para el reclamo propio.
  * - Corre en el tenant del recibo (si lo tiene y la multiempresa está activa).
  * - Fallo del handler: recibo `failed` + excepción relanzada, la cola reintenta con backoff
  *   (`integrations.inbound_webhooks.tries/backoff`). `PermanentIntegrationError`: `failed` sin reintento.
@@ -47,7 +48,18 @@ class ProcessInboundWebhookJob extends Job
     private function handleReceipt(InboundWebhookReceipt $receipt): void
     {
         if (! $receipt->claimAttempt()) {
-            return; // ya procesado por otro worker
+            // Reclamo ajeno vigente: si el otro worker murió (timeout), su arrendamiento caduca y alguien debe retomarlo.
+            // Salir con `return` daría el job por terminado y dejaría la recuperación solo al barrido; se libera la
+            // tarea hasta que caduque (el reintento lo reclama entonces). Si el otro worker acaba bien, el recibo queda
+            // `processed` y el reintento sale sin hacer nada. Consume un intento de cola (tries 5), pero el recibo
+            // nunca queda abandonado: si se agotan, el barrido retoma el `processing` caducado.
+            $remaining = $receipt->fresh()?->leaseRemaining() ?? 0;
+
+            if ($remaining > 0) {
+                $this->release($remaining + 1);
+            }
+
+            return;
         }
 
         $handlerClass = config("integrations.inbound_webhooks.providers.{$receipt->provider}.handler");

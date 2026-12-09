@@ -17,6 +17,24 @@ impacto en un proyecto existente están en `CHANGELOG.md`.
 
 ## De 1.0.0 a la versión actual (Unreleased)
 
+### `POST /docs/ask` exige el permiso `docs.ask` y tiene límite por usuario (revisión de diciembre; módulo `docs-assistant`)
+
+**Cambio incompatible:** cualquier autenticado podía preguntar al asistente y gastar cuota de IA. Ahora la ruta exige
+`permission:docs.ask,api` (403 sin él) y limita por usuario (429). Los roles base `manager`, `tenant-owner` y
+`tenant-admin` lo reciben al sembrar; el rol `user` y los **roles propios** de un proyecto derivado dan 403.
+**Acción:** volver a sembrar `PermissionSeeder` y `RoleSeeder` (o el comando que use el proyecto para sincronizar
+permisos: `make art cmd="db:seed --class=RoleSeeder"`) y asignar `docs.ask` a los roles que deban preguntar. Nueva
+variable `DOCS_ASK_RATE_LIMIT_PER_MINUTE` (10 por defecto). Ver `docs/docs-assistant.md`.
+
+### Reclamo exclusivo de los webhooks entrantes (revisión de diciembre)
+
+`ProcessInboundWebhookJob` reclamaba el recibo sin cambiar su estado: dos workers (p. ej. el barrido reencolando un
+recibo aún en cola) ejecutaban el handler a la vez y un fallo tardío podía dejar `failed` un recibo ya procesado.
+**Acción:** `make migrate` (columnas nuevas nullable `claim_token`/`claimed_at` en `inbound_webhook_receipts`). Existe un
+estado nuevo `processing` y `INBOUND_WEBHOOK_LEASE_SECONDS` (180; nunca menor que `queue.job_timeout` + 30). Si tu código
+llamaba a `markProcessed()`/`markFailed()` fuera del job, ahora devuelven `bool` y solo cierran con el reclamo propio
+(`claimAttempt()` primero). Ver `docs/integrations.md` §7.
+
 ### El JWT solo se acepta por la cabecera `Authorization` (revisión de diciembre)
 
 El parser de `php-open-source-saver/jwt-auth` leía el token de la cabecera, de `?token=` y del campo `token` del
@@ -719,3 +737,14 @@ make testdb-migrate && make test
 - Sin migraciones. Permisos nuevos `tenants.read` y `tenants.manage` (`PermissionSeeder`; el rol `admin` los recibe al resembrar; asígnalos a quien administre empresas desde el panel).
 - `config/audit.php`: `reason_required` incorpora `tenant.suspend`, `tenant.reactivate`, `tenant.limit-override` y `mail-suppression.release`. Si fijas `AUDIT_REASON_REQUIRED` en tu `.env`, añade esas acciones.
 - Nuevo `TenantAdminServiceInterface` (enlazado en `ContractServiceProvider`). `Failure::guard()` trata ahora como error de dominio cualquier `ApiException`.
+
+## Facturación: `billing:renew` por cursor y baja inmediata sin deuda (revisión de seguridad de cobros)
+
+- Sin migraciones. `RenewalServiceInterface::due(int $limit, int $afterId = 0)` (parámetro nuevo: si tu proyecto implementa esta interfaz o tiene un doble de prueba propio, añade `int $afterId = 0` a su firma o PHP dará error fatal) filtra los tenants no activos en SQL y pagina por id; `billing:renew` encadena lotes hasta `BILLING_RENEW_MAX_BATCHES` (50) / `BILLING_RENEW_MAX_SECONDS` (600). La salida ya no cuenta `skipped_inactive_tenant` salvo carrera.
+- Cambio de conducta: la baja inmediata de una suscripción `active`/`trialing` anula (`void`) la factura de renovación abierta (antes `uncollectible`: un cobro pendiente retomado cobraba un periodo no prestado); un cobro incierto de esa factura se concilia con la pasarela y se reembolsa si cobró. En `past_due` no cambia: la renovación impagada queda `uncollectible` y se sigue cobrando (el cliente usó la gracia). Revisa tus tests si esperaban `uncollectible` tras la baja de una suscripción activa.
+
+## Archivos: subida directa con clave definitiva (revisión de seguridad)
+
+- Sin migraciones. En la subida directa presignada, `File.path` (y `filename`) **ya no coincide** con el `path` de la `FileUploadIntent`: al completar, el objeto se copia a una clave nueva, se verifica la copia y se borra la clave de subida (así la URL de `PUT` aún vigente no puede reescribir el archivo servido). Si tu proyecto asumía `file.path == intent.path`, usa `file.path`. Las subidas por partes no cambian.
+- `files:purge-intents` borra además la clave de subida de las intenciones abortadas o completadas que caducaron en el último día (un `PUT` tardío la habría recreado como objeto huérfano).
+- `FileService::usedStorageBytes()` calcula archivos y reservas en una sola consulta. `FileController::store` ya no responde 500 propio ante errores inesperados (los maneja el handler global) ni 422 propio ante `BusinessLogicException`; `update` y `destroy` tampoco empaquetan errores de dominio como 500.

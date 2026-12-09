@@ -74,4 +74,18 @@ return [
         'limit' => env('DOCS_RETRIEVAL_LIMIT', 5),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Límite de Preguntas
+    |--------------------------------------------------------------------------
+    |
+    | Cada pregunta a `POST /docs/ask` gasta cuota de IA. Se limita por usuario
+    | (limiter `docs-ask`, AppServiceProvider): preguntas por minuto.
+    |
+    */
+
+    'ask' => [
+        'rate_limit_per_minute' => env('DOCS_ASK_RATE_LIMIT_PER_MINUTE', 10),
+    ],
+
 ];

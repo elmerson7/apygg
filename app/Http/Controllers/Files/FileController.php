@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Files;
 use App\Contracts\FileScanServiceInterface;
 use App\Contracts\FileServiceInterface;
 use App\Exceptions\ApiException;
-use App\Exceptions\BusinessLogicException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Files\StoreFileRequest;
 use App\Http\Requests\Files\UpdateFileRequest;
@@ -120,31 +119,41 @@ class FileController extends Controller
             $this->files->ensureFileSizeAllowed($size);
 
             // Cuota del plan: cuenta, comprueba y guarda bajo el bloqueo del tenant (sin carreras).
-            $file = $this->files->withStorageQuota($size, function () use ($uploadedFile, $storagePath, $disk, $isPublic, $category, $request, &$uploadResult) {
+            $file = $this->files->withStorageQuota($size, function () use ($uploadedFile, $storagePath, $disk, $isPublic, $category, $request, $size, &$uploadResult) {
                 $uploadResult = $this->files->upload($uploadedFile, $storagePath, null, $disk, $isPublic);
 
                 $retentionDays = config("files.retention_policies.{$category}");
                 $expiresAt = $retentionDays ? now()->addDays($retentionDays) : null;
 
-                return File::create([
+                // El reprocesado de imágenes cambia el tamaño: se reserva el original, pero cuenta el guardado.
+                $realSize = (int) $uploadResult['size'];
+                $result = $uploadResult;
+
+                $create = fn (): File => File::create([
                     'user_id' => $this->authUser($request)->id,
                     'name' => $this->cleanOriginalName($uploadedFile->getClientOriginalName()),
-                    'filename' => $uploadResult['filename'],
-                    'path' => $uploadResult['path'],
-                    'url' => $uploadResult['url'],
-                    'disk' => $uploadResult['disk'],
-                    'mime_type' => $uploadResult['mime_type'],
-                    'extension' => $uploadResult['extension'],
-                    'size' => $uploadResult['size'],
-                    'type' => $this->files->detectType($uploadResult['mime_type']),
+                    'filename' => $result['filename'],
+                    'path' => $result['path'],
+                    'url' => $result['url'],
+                    'disk' => $result['disk'],
+                    'mime_type' => $result['mime_type'],
+                    'extension' => $result['extension'],
+                    'size' => $result['size'],
+                    'type' => $this->files->detectType($result['mime_type']),
                     'category' => $category,
                     'description' => $request->input('description'),
                     'is_public' => $isPublic,
                     'expires_at' => $expiresAt,
                 ]);
+
+                if ($realSize <= $size) {
+                    return $create();
+                }
+
+                $this->files->ensureFileSizeAllowed($realSize);
+
+                return $this->files->withStorageQuota($realSize, $create);
             });
-        } catch (BusinessLogicException $e) {
-            return $this->sendError($e->getMessage(), 422);
         } catch (ApiException $e) {
             // Errores de dominio (cuota, tamaño del plan...): el handler global los convierte en 4xx.
             if ($uploadResult !== null) {
@@ -158,12 +167,8 @@ class FileController extends Controller
                 $this->files->delete($uploadResult['path'], $uploadResult['disk']);
             }
 
-            LogService::error('Error al subir archivo', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            return $this->sendError('Error al subir archivo', 500);
+            // Lo inesperado lo maneja el handler global (log, Sentry, RFC 7807).
+            throw $e;
         }
 
         LogService::info('Archivo subido exitosamente', [
@@ -201,13 +206,8 @@ class FileController extends Controller
             $this->files->assertVisibilityAllowed(true);
         }
 
-        try {
-            $this->files->updateWithVisibility($file, $data, $makePublic);
-        } catch (\Throwable $e) {
-            LogService::error('Error al actualizar archivo', ['file_id' => $file->id, 'error' => $e->getMessage()]);
-
-            return $this->sendError('Error al actualizar archivo', 500);
-        }
+        // Sin try/catch: los errores de dominio llegan al handler (4xx) y los inesperados quedan en el log como 500.
+        $this->files->updateWithVisibility($file, $data, $makePublic);
 
         LogService::info('Archivo actualizado', [
             'file_id' => $file->id,
@@ -233,18 +233,10 @@ class FileController extends Controller
             return $this->sendError('No tienes permiso para eliminar este archivo', 403);
         }
 
-        try {
-            // Primero el registro (soft delete); el archivo físico solo si eso salió bien
-            $file->delete();
-            $this->files->delete($file->path, $file->disk);
-        } catch (\Throwable $e) {
-            LogService::error('Error al eliminar archivo', [
-                'file_id' => $file->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return $this->sendError('Error al eliminar archivo', 500);
-        }
+        // Primero el registro (soft delete); el archivo físico solo si eso salió bien. Sin try/catch:
+        // los errores llegan al handler (los de dominio como 4xx) en vez de convertirse todos en 500.
+        $file->delete();
+        $this->files->delete($file->path, $file->disk);
 
         LogService::info('Archivo eliminado', [
             'file_id' => $file->id,

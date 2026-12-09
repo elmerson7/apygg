@@ -4,6 +4,7 @@ namespace App\Contracts;
 
 use App\Models\Docs\DocChunk;
 use App\Models\Docs\DocConversation;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -34,6 +35,11 @@ interface DocsServiceInterface
      * @return array{answer: string, sources: array<int, array<string, mixed>>, available: bool}
      */
     public function ask(string $question, string $scope = 'general', array $history = []): array;
+
+    /**
+     * Hilo en el que preguntar: el existente del usuario (404 si no es suyo) o uno nuevo.
+     */
+    public function conversationFor(User $user, string $scope = 'general', ?int $conversationId = null): DocConversation;
 
     /**
      * Preguntar dentro de un hilo, conservando el historial.

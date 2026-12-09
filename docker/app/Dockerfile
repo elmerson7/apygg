@@ -1,7 +1,7 @@
 FROM dunglas/frankenphp:1.13.6-php8.5.13-bookworm
 
 # Composer bin
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.2 /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_ALLOW_SUPERUSER=1
 
 # Paquetes del SO + extensiones PHP típicas de Laravel + curl para healthcheck
@@ -19,12 +19,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libfreetype6 \
         libjpeg62-turbo \
         libpng16-16 \
-        libx11-6 \
-        libxcb1 \
-        libxext6 \
-        libxrender1 \
-        xfonts-75dpi \
-        xfonts-base \
     && echo "deb http://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
     && wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | apt-key add - \
     && apt-get update \
@@ -73,12 +67,12 @@ RUN if [ "$INSTALL_DEV_DEPS" = "true" ]; then \
         composer install --no-interaction --prefer-dist --no-scripts --no-autoloader; \
     else \
         composer install --no-interaction --prefer-dist --no-dev --no-scripts --no-autoloader; \
-    fi || true
+    fi
 
 COPY . .
 
-# Completar instalación de Composer si hay autoloader
-RUN if [ -f composer.json ]; then composer dump-autoload --no-interaction --optimize || true; fi
+# Completar la instalación de Composer (un fallo rompe el build en vez de dejar una imagen sin vendor)
+RUN composer dump-autoload --no-interaction --optimize
 
 # .dockerignore excluye storage/framework/* y logs: crearlos para que `docker run <imagen> php artisan ...` arranque
 # sin pasar por el entrypoint (en desarrollo el volumen montado ya los trae)

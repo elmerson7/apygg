@@ -20,6 +20,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -354,7 +355,7 @@ test('billing:renew omite los tenants no activos y lo registra; con renew_inacti
     $this->ctx->clear();
     $this->travelTo($this->fin->copy()->addMinute());
 
-    $this->artisan('billing:renew')->expectsOutputToContain('skipped_inactive_tenant: 1')->assertSuccessful();
+    $this->artisan('billing:renew')->expectsOutputToContain('nada que hacer')->assertSuccessful();
     expect($this->fresh($this->a, $this->sub->id)->current_period_start->equalTo($this->fin))->toBeFalse();
     $this->ctx->run($this->a, fn () => expect(Invoice::query()->count())->toBe(1));
 
@@ -473,7 +474,7 @@ test('un cobro a medias sobre una factura anulada después: si la pasarela confi
     expect(app(RenewalServiceInterface::class)->due(50))->toBe([]);
 });
 
-test('si una baja inmediata deja incobrable la factura con un reintento en vuelo y la pasarela cobra, la factura queda pagada (el cobro no se pierde)', function () {
+test('si una baja inmediata en past_due deja incobrable la factura con un reintento en vuelo y la pasarela cobra, la factura queda pagada (el cobro no se pierde)', function () {
     $this->travelTo($this->fin->copy()->addMinute());
     $this->gateway()->declineNext();
     expect($this->renewNow($this->a, $this->sub->id)->value)->toBe('payment_failed');
@@ -531,4 +532,73 @@ test('la máquina de estados también se aplica al guardar el modelo: una suscri
         expect(fn () => $s->save())->toThrow(rnCodigo('invalid_subscription_transition'))
             ->and(Subscription::query()->findOrFail($this->sub->id)->status)->toBe(SubscriptionStatus::Canceled);
     });
+});
+
+test('billing:renew no se queda sin renovar tenants activos porque los vencidos de menor id sean de tenants suspendidos', function () {
+    $subB = $this->subscribeTo($this->b, $this->ownerB);
+    $this->a->forceFill(['status' => TenantStatus::Suspended])->save();
+    $this->ctx->clear();
+    $this->travelTo($this->fin->copy()->addMinute());
+
+    // Lote de 1: la vencida de menor id es la del tenant suspendido; antes ocupaba el lote para siempre.
+    $this->artisan('billing:renew', ['--limit' => 1])->assertSuccessful();
+
+    expect($this->fresh($this->b, $subB->id)->current_period_start->equalTo($subB->current_period_end))->toBeTrue()
+        ->and($this->fresh($this->a, $this->sub->id)->current_period_start->equalTo($this->fin))->toBeFalse();
+});
+
+test('billing:renew recorre todos los lotes y una suscripción que falla en cada pasada no bloquea a las demás', function () {
+    $subB = $this->subscribeTo($this->b, $this->ownerB);
+    $this->ctx->clear();
+    $this->travelTo($this->fin->copy()->addMinute());
+    // El tenant A (id menor) revienta siempre al renovar: el cursor debe avanzar hasta B.
+    $a = $this->a;
+    $this->gateway()->onCharge(function () use ($a) {
+        if (app(TenantContext::class)->current()?->is($a)) {
+            throw new RuntimeException('fallo permanente simulado');
+        }
+    });
+
+    $this->artisan('billing:renew', ['--limit' => 1])->assertFailed();
+
+    expect($this->fresh($this->b, $subB->id)->current_period_start->equalTo($subB->current_period_end))->toBeTrue();
+});
+
+test('una baja inmediata con el cobro de la renovación a medias anula la factura y billing:renew no vuelve a cobrar', function () {
+    $this->travelTo($this->fin->copy()->addMinute());
+    $this->gateway()->failNext(TransientIntegrationError::class);
+    expect($this->renewNow($this->a, $this->sub->id)->value)->toBe('retrying');
+    $envios = count($this->gateway()->calls('charge'));
+
+    $this->ctx->run($this->a, fn () => app(SubscriptionServiceInterface::class)->cancel($this->a, $this->owner, true));
+
+    $this->travelTo(now()->addMinutes(10));
+    $this->ctx->clear();
+    $this->artisan('billing:renew')->assertSuccessful();
+
+    $this->ctx->run($this->a, function () {
+        $renovacion = Invoice::query()->where('billing_reason', 'subscription_cycle')->firstOrFail();
+        expect($renovacion->status)->toBe(InvoiceStatus::Void)
+            ->and(Payment::query()->where('invoice_id', $renovacion->id)->where('status', 'succeeded')->count())->toBe(0);
+    });
+    expect($this->gateway()->calls('charge'))->toHaveCount($envios);
+});
+
+test('una baja inmediata con un cobro incierto que la pasarela sí cobró lo reembolsa en vez de dejarlo como pagado sin servicio', function () {
+    $this->travelTo($this->fin->copy()->addMinute());
+    $this->gateway()->loseResponseNext();   // la pasarela cobra pero la respuesta se pierde
+    expect($this->renewNow($this->a, $this->sub->id)->value)->toBe('retrying');
+
+    $this->ctx->run($this->a, fn () => app(SubscriptionServiceInterface::class)->cancel($this->a, $this->owner, true));
+
+    $this->travelTo(now()->addMinutes(10));
+    $this->ctx->clear();
+    $this->artisan('billing:renew')->assertSuccessful();
+
+    $this->ctx->run($this->a, function () {
+        $renovacion = Invoice::query()->where('billing_reason', 'subscription_cycle')->firstOrFail();
+        expect($renovacion->status)->toBe(InvoiceStatus::Void)
+            ->and(Payment::query()->where('invoice_id', $renovacion->id)->firstOrFail()->status->value)->toBe('refunded');
+    });
+    expect($this->gateway()->calls('refund'))->toHaveCount(1);
 });

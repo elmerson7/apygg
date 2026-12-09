@@ -157,6 +157,32 @@ test('las rutas sensibles quedan bloqueadas con code estable', function (string 
     ['POST', '/tenant/billing/subscription/change'], // module:billing
     ['POST', '/roles'],
     ['PUT', '/roles/1/permissions'],
+    // Lo que sobrevive a la sesión de soporte: dispositivos push, exportación de datos y borrado de cuenta
+    ['POST', '/user/devices'],
+    ['POST', '/user/data-export'], // module:privacy
+    ['GET', '/user/data-export/1/link'], // module:privacy
+    ['POST', '/user/account-deletion'], // module:privacy
+    ['DELETE', '/user/account-deletion'], // module:privacy
+    ['POST', '/users'],
+    ['POST', '/user/consents'], // module:privacy
+    ['DELETE', '/user/consents/terms'], // module:privacy
+    ['PUT', '/user/notifications/preferences'],
+]);
+
+test('las rutas sensibles no se evaden codificando el path en porcentaje', function (string $method, string $uri) {
+    $token = impersonarComo($this, $this->soporte, $this->objetivo, ['reason' => 'Ticket'])->json('data.access_token');
+
+    $res = actuarImpersonado($this, $token, $method, $uri, ['name' => 'x']);
+
+    expect($res->status())->toBe(403)
+        ->and($res->json('code'))->toBe('impersonation_forbidden');
+})->with([
+    ['POST', '/api-%6beys'],
+    ['POST', '/webhook%73'],
+    ['PATCH', '/tenant/member%73/1'],
+    ['POST', '/tenant/invitation%73'],
+    ['POST', '/user/2f%61/setup'],
+    ['POST', '/user/devic%65s'],
 ]);
 
 test('las rutas normales siguen funcionando impersonando', function () {

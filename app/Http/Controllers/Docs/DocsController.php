@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Docs;
 use App\Contracts\DocsServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Docs\AskDocsRequest;
+use App\Http\Requests\Docs\SearchDocsRequest;
 use App\Models\Docs\DocChunk;
 use App\Models\Docs\DocConversation;
 use Illuminate\Http\JsonResponse;
@@ -35,13 +36,9 @@ class DocsController extends Controller
     /**
      * Búsqueda directa, sin LLM.
      */
-    public function search(Request $request): JsonResponse
+    public function search(SearchDocsRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'q' => ['required', 'string', 'min:2', 'max:500'],
-            'scope' => ['nullable', 'string', 'max:30'],
-            'limit' => ['nullable', 'integer', 'between:1,20'],
-        ]);
+        $validated = $request->validated();
 
         $chunks = $this->docs->search(
             $validated['q'],
@@ -68,14 +65,11 @@ class DocsController extends Controller
     {
         $scope = $request->validated('scope') ?? 'general';
 
-        $conversation = $request->filled('conversation_id')
-            ? DocConversation::where('user_id', $this->authUser($request)->id)
-                ->findOrFail((int) $request->validated('conversation_id'))
-            : DocConversation::create([
-                'user_id' => $this->authUser($request)->id,
-                'scope' => $scope,
-                'messages' => [],
-            ]);
+        $conversation = $this->docs->conversationFor(
+            $this->authUser($request),
+            $scope,
+            $request->filled('conversation_id') ? (int) $request->validated('conversation_id') : null,
+        );
 
         return $this->sendSuccess(
             $this->docs->askInConversation($conversation, $request->validated('question')),
