@@ -200,9 +200,14 @@ class PlanLimits implements PlanLimitsInterface
         ));
     }
 
+    /**
+     * Invalida la caché DESPUÉS del commit: dentro de la transacción otra petición podría volver a cachear
+     * el plan anterior (aún visible para ella) y mantenerlo durante el TTL. Sin transacción abierta, en el acto;
+     * con rollback, la caché no se toca (el estado cacheado sigue siendo el real).
+     */
     private function forget(int $tenantId): void
     {
-        $this->tenants->withoutTenant(fn () => CacheService::forget($this->cacheKey($tenantId)));
+        DB::afterCommit(fn () => $this->tenants->withoutTenant(fn () => CacheService::forget($this->cacheKey($tenantId))));
     }
 
     private function cacheKey(int $tenantId): string

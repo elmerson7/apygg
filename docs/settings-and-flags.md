@@ -65,6 +65,8 @@ La migración de las flags a BD ya está hecha (el documento histórico se elimi
 (valor por plan; `null` = ilimitado). El plan sale de `tenants.plan`; cada límite se sobrescribe por tenant en
 `tenant_limit_overrides` (`value` NULL = ilimitado). Solo actúa con multiempresa y tenant en contexto. **No es facturación.**
 
+La caché del estado (plan + overrides) se invalida **tras el commit** (`DB::afterCommit`; en el acto sin transacción): `setPlan`, `setOverride`, `clearOverride` y `refresh` pueden llamarse dentro de una transacción sin que otra petición recachee el valor anterior; con rollback no se toca.
+
 ```php
 // Plantilla para un módulo: cuenta + comprueba + crea bajo bloqueo del tenant
 $limits->guarded('max_widgets', fn () => Widget::count(), fn () => Widget::create($data));

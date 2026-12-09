@@ -167,7 +167,7 @@ se crea en una ruta pública antes de saber el tenant; el job restaura el tenant
 **Job**: reclama el recibo con un UPDATE condicional atómico (`received`/`failed` -> `processing`, con `claim_token`
 propio y `claimed_at`; también puede retomar un `processing` cuyo arrendamiento caducó, `lease_seconds` 180,
 `INBOUND_WEBHOOK_LEASE_SECONDS`; nunca menor que `queue.job_timeout` + 30 s). Solo un worker gana: quien ve un reclamo vigente
-o un recibo `processed` sale sin ejecutar el handler; si el reclamo ajeno sigue vigente, el job se **libera** (`release`) hasta que caduque el arrendamiento, así un worker muerto por timeout se recupera en minutos y no solo con el barrido. `markProcessed()`/`markFailed()` cierran **solo si el reclamo sigue
+o un recibo `processed` sale sin ejecutar el handler; si el reclamo ajeno sigue vigente, el job se **libera** (`release`) hasta que caduque el arrendamiento, así un worker muerto por timeout se recupera en minutos y no solo con el barrido. Si esos `release` agotan los intentos, Laravel marca el job `failed` con `MaxAttemptsExceededException`: mientras el recibo esté `processed` o con reclamo vigente, `failed()` lo registra como aviso y **no** lo reporta a Sentry ni marca el recibo `failed` (no es un fallo del webhook; el barrido retoma un `processing` caducado). `markProcessed()`/`markFailed()` cierran **solo si el reclamo sigue
 siendo el propio** (devuelven `false` si no): un worker lento nunca pisa el `processed` de otro. El job corre en el tenant
 del recibo y llama al handler. Si el handler lanza, el recibo queda `failed` (con clase y mensaje truncados en `error`) y la cola
 reintenta con backoff (`tries` 5; 30 s, 2 min, 10 min, 30 min); al funcionar pasa a `processed` y limpia `error`. Una

@@ -51,7 +51,7 @@ está en un precio privado puede seguir en él (p. ej. volver a él para cancela
 
 Da acceso al plan (`grantsAccess`): `trialing`, `active` y `past_due` (gracia mientras duran los reintentos). `PlanLimits` lee el plan de la
 suscripción con acceso y, si no hay, cae a `tenants.plan` (compatibilidad: sin suscripciones todo funciona como antes).
-Cada cambio de estado refresca la caché de límites (`PlanLimitsInterface::refresh`).
+Cada cambio de estado refresca la caché de límites (`PlanLimitsInterface::refresh`), **después del commit** (`DB::afterCommit`; en el acto si no hay transacción): invalidar dentro de la transacción dejaba que otra petición recacheara el plan anterior durante el TTL. Con rollback la caché no se toca.
 
 ## Operaciones (rutas del tenant, `X-Tenant`)
 

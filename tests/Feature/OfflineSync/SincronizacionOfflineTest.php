@@ -5,8 +5,10 @@ use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -419,3 +421,55 @@ test('el pull exige el permiso de lectura del recurso', function () {
 
     $this->asHeaders(syncH($sinLectura, $this->a))->getJson('/sync/items')->assertForbidden();
 });
+
+test('si falla la presentacion de una operacion ya confirmada la reserva no se libera y el reintento no la repite', function () {
+    config(['offline-sync.resources.items.resource' => SyncResourceQueFalla::class]);
+    $op = syncOp('create', ['data' => ['title' => 'Una sola vez']]); // sin id de cliente: un reejecutado duplicaria
+
+    $primera = syncBatch($this->ana, $this->a, [$op])->assertOk()->json('data.results.0');
+
+    expect($primera['ok'])->toBeTrue()
+        ->and($primera['status'])->toBe(201)
+        ->and($primera['data'])->toBeNull()
+        ->and($primera['error']['code'])->toBe('result_unavailable')
+        ->and(DB::table('sync_demo_items')->count())->toBe(1);
+
+    $reintento = syncBatch($this->ana, $this->a, [$op])->assertOk()->json('data.results.0');
+
+    expect($reintento['replayed'])->toBeTrue()
+        ->and($reintento['ok'])->toBeTrue()
+        ->and(DB::table('sync_demo_items')->count())->toBe(1);
+});
+
+test('si la presentacion lanza ModelNotFound tras el commit no se guarda un 404: la operacion se aplico', function () {
+    config(['offline-sync.resources.items.resource' => SyncResourceNoEncontrado::class]);
+    $op = syncOp('create', ['data' => ['title' => 'Aplicada']]);
+
+    $primera = syncBatch($this->ana, $this->a, [$op])->assertOk()->json('data.results.0');
+
+    expect($primera['ok'])->toBeTrue()
+        ->and($primera['status'])->toBe(201)
+        ->and($primera['error']['code'])->toBe('result_unavailable')
+        ->and(DB::table('sync_demo_items')->count())->toBe(1);
+
+    $reintento = syncBatch($this->ana, $this->a, [$op])->assertOk()->json('data.results.0');
+
+    expect($reintento['replayed'])->toBeTrue()->and($reintento['ok'])->toBeTrue()
+        ->and(DB::table('sync_demo_items')->count())->toBe(1);
+});
+
+class SyncResourceNoEncontrado extends JsonResource
+{
+    public function toArray($request): array
+    {
+        throw new ModelNotFoundException('desaparecido');
+    }
+}
+
+class SyncResourceQueFalla extends JsonResource
+{
+    public function toArray($request): array
+    {
+        throw new RuntimeException('presentación rota');
+    }
+}
